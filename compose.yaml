@@ -9,7 +9,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg_data:/var/lib/postgresql/data:Z
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hanbis -d hanbis"]
       interval: 5s
@@ -18,14 +18,13 @@ services:
     restart: unless-stopped
 
   ocr-worker:
-    platform: linux/amd64
     build:
       context: .
       dockerfile: apps/ocr-worker/Dockerfile
     volumes:
-      - ocr_models:/models
+      - ocr_models:/models:Z
     healthcheck:
-      test: ["CMD", "uv", "run", "--no-sync", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      test: ["CMD-SHELL", "uv run --no-sync python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
       interval: 20s
       timeout: 5s
       retries: 30
@@ -48,8 +47,8 @@ services:
       OCR_TIMEOUT_MS: ${OCR_TIMEOUT_MS:-120000}
     command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed && node dist/main.js"]
     volumes:
-      - menu_images:/data/images
-      - instagram_session:/data/instagram
+      - menu_images:/data/images:Z
+      - instagram_session:/data/instagram:Z
     ports:
       - "127.0.0.1:4000:4000"
     depends_on:
@@ -58,7 +57,7 @@ services:
       ocr-worker:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))\""]
       interval: 20s
       timeout: 10s
       retries: 5

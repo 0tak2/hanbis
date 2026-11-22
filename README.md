@@ -27,13 +27,15 @@
 
 ## Docker Compose로 실행
 
-Docker Compose v2가 필요합니다. OCR은 `linux/amd64` CPU 컨테이너로 실행하므로 ARM Mac에서는 에뮬레이션이 필요합니다. 최초 실행 시 한국어 모델을 다운로드합니다.
+Docker Compose v2 또는 Podman Compose를 사용합니다. OCR은 호스트에 맞는 ARM64·AMD64 CPU 컨테이너로 실행하며 ARM Mac에서도 에뮬레이션 없이 동작합니다. 최초 실행 시 한국어 모델을 다운로드합니다.
 
 ```sh
 cp .env.example .env
 # .env에 스크랩용 Instagram 계정·비밀번호를 설정
 docker compose up --build -d
-docker compose logs -f api ocr-worker
+# 별도 터미널에서 서비스별 로그를 확인합니다.
+docker compose logs -f api
+docker compose logs -f ocr-worker
 ```
 
 - 웹: http://localhost:3000
@@ -42,6 +44,10 @@ docker compose logs -f api ocr-worker
 - PostgreSQL: `127.0.0.1:5432` (`.env`의 `POSTGRES_PORT`로 변경 가능)
 
 API가 시작할 때 마이그레이션과 멱등 시드를 실행합니다. PostgreSQL, 이미지, Instagram 세션, OCR 모델을 각각 named volume에 보관하며 컨테이너를 재생성해도 유지합니다. `docker compose down -v`는 이 데이터를 삭제합니다. OCR 워커 포트는 외부에 공개하지 않습니다.
+
+`docker`가 Podman 별칭인 환경에서는 `podman compose up --build -d`를 사용해도 됩니다. [Podman Compose 1.0.6](https://github.com/containers/podman-compose/blob/v1.0.6/podman_compose.py)은 서비스의 `platform`을 빌드에 전달하지 않아 빌드·실행 아키텍처가 달라질 수 있으므로 플랫폼을 강제하지 않고 호스트의 네이티브 아키텍처를 사용합니다. 이 버전의 원격 로그 조회는 여러 컨테이너를 한 번에 지정할 수 없으므로 위와 같이 서비스별로 실행합니다.
+
+각 영속 볼륨은 전용 서비스만 사용하므로 `:Z`로 마운트합니다. SELinux가 활성화된 Podman VM에서 컨테이너를 재생성할 때 캐시·데이터의 보안 레이블을 새 컨테이너에 맞춰 갱신하며, 모델 캐시의 이전 레이블로 인한 `Permission denied`를 방지합니다.
 
 Instagram 최초 로그인은 대화형 CLI로 진행합니다. 2FA 코드를 입력하거나 `.env`의 `INSTAGRAM_TOTP_SECRET`을 사용할 수 있습니다. 일반 이메일 인증 챌린지도 지원합니다. 앱에서 직접 확인해야 하는 챌린지는 Instagram에서 처리한 뒤 로그인 명령을 다시 실행하세요.
 
@@ -208,7 +214,15 @@ HANBIS_TEST_DATABASE_URL=postgresql://hanbis:hanbis-local@127.0.0.1:5432/hanbis_
 - 별도로 생성한 한국어 이미지의 “오늘의 식단 / 제육볶음 / 김치찌개”를 실제 CPU 모델로 확인.
 - 375px 모바일·1280px 데스크톱 화면 확인. 가로 넘침 없음, 20개에서 21개로 더 보기 정상, 자동 인식 안내는 페이지당 한 번.
 - 계정 설정 후 `igflare` 실제 로그인 → 그린한식뷔페 최신 게시글 이미지 9장 다운로드 → PaddleOCR 9장 처리 → DB 저장·조회 API 반환 확인. 원본 이미지 API 9건의 SHA-256 일치 확인. 저장된 세션을 재사용한 두 번째 수집은 `UNCHANGED`이며 게시물 1개·이미지 9개를 유지함. 식단 날짜는 게시글 메타데이터 기준 11월 20일로 결정됨.
-- 실제 DB와 Prisma 스키마 차이 없음. Compose의 서비스·영속 볼륨 선언은 정적 확인만 수행. Docker가 없어 컨테이너 빌드/재생성은 미검증.
+- 실제 DB와 Prisma 스키마 차이 없음. 컨테이너 실행 검증은 아래 2026-11-23 Podman 결과를 참고합니다.
+
+### 2026-11-23 Podman 호환성 검증
+
+- Mac ARM64, Podman 4.9.2 클라이언트·4.9.3 서버, Podman Compose 1.0.6에서 이미지 빌드와 서비스 기동 확인.
+- 네이티브 ARM64 Paddle CPU 사용, 헬스체크 `CMD-SHELL` 전환, 모델 검사 환경변수 수정 및 전용 볼륨 `:Z` 레이블 적용.
+- 웹 HTTP 200, PostgreSQL·OCR·API 정상 헬스체크 확인. 컨테이너 안에서 카카오·Instagram 실제 수집과 이미지 10장 OCR 완료.
+- 전체 컨테이너 재생성 후 게시물 2개·이미지 10개·OCR 결과·Instagram 세션·모델 캐시 보존 확인. 캐시 재다운로드 없이 재기동.
+- Docker Desktop과 Linux AMD64에서의 직접 실행은 별도 미검증.
 
 ## 브랜치
 
