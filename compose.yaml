@@ -1,0 +1,84 @@
+name: hanbis
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: hanbis
+      POSTGRES_USER: hanbis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hanbis-local}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hanbis -d hanbis"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ocr-worker:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: apps/ocr-worker/Dockerfile
+    volumes:
+      - ocr_models:/models
+    healthcheck:
+      test: ["CMD", "uv", "run", "--no-sync", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://hanbis:${POSTGRES_PASSWORD:-hanbis-local}@postgres:5432/hanbis
+      PORT: "4000"
+      STORAGE_DIR: /data/images
+      INSTAGRAM_SESSION_PATH: /data/instagram/session.json
+      INSTAGRAM_USERNAME: ${INSTAGRAM_USERNAME:-}
+      INSTAGRAM_PASSWORD: ${INSTAGRAM_PASSWORD:-}
+      INSTAGRAM_TOTP_SECRET: ${INSTAGRAM_TOTP_SECRET:-}
+      OCR_URL: http://ocr-worker:8000
+      OCR_TIMEOUT_MS: ${OCR_TIMEOUT_MS:-120000}
+    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed && node dist/main.js"]
+    volumes:
+      - menu_images:/data/images
+      - instagram_session:/data/instagram
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ocr-worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  menu_images:
+  instagram_session:
+  ocr_models:

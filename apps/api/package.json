@@ -1,0 +1,37 @@
+{
+  "name": "@hanbis/api",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "tsx src/prisma-cli.ts generate",
+    "db:migrate": "tsx src/prisma-cli.ts migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "cli": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@hanbis/contracts": "workspace:*",
+    "@nestjs/common": "12.6.0",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/platform-express": "12.6.0",
+    "@nestjs/schedule": "12.0.4",
+    "@prisma/client": "6.19.3",
+    "cron-parser": "5.10.6",
+    "dotenv": "^17.0.0",
+    "igflare": "0.1.0",
+    "pg": "^8.16.0",
+    "playwright": "1.65.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/pg": "^8.15.0",
+    "prisma": "6.19.3",
+    "tsx": "^4.20.0"
+  }
+}

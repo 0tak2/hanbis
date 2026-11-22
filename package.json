@@ -1,0 +1,31 @@
+{
+  "name": "hanbis",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": { "node": ">=22.23.5 <23" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @hanbis/web --filter @hanbis/api dev",
+    "build": "pnpm --filter @hanbis/api build && pnpm --filter @hanbis/web build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint . && pnpm --filter @hanbis/ocr-worker lint",
+    "test": "vitest run",
+    "test:integration": "HANBIS_INTEGRATION=1 vitest run apps/api/test/integration.test.ts",
+    "test:worker": "pnpm --filter @hanbis/ocr-worker test",
+    "db:generate": "pnpm --filter @hanbis/api db:generate",
+    "db:migrate": "pnpm --filter @hanbis/api db:migrate",
+    "db:seed": "pnpm --filter @hanbis/api db:seed",
+    "scrape": "pnpm --filter @hanbis/api cli scrape",
+    "ocr:retry": "pnpm --filter @hanbis/api cli ocr:retry",
+    "instagram:login": "pnpm --filter @hanbis/api cli instagram:login"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.0.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "5.1.1"
+  }
+}
