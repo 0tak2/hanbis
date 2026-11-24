@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { chromium } from 'playwright';
 import type { ScrapeSource } from '@prisma/client';
 import type { IgFlare } from 'igflare';
 import kakao from './fixtures/kakao.json';
 import instagram from './fixtures/instagram.json';
-import { KakaoAdapter, parseKakaoPosts } from '../src/scrapers/kakao';
+import { KakaoAdapter, launchKakaoBrowser, parseKakaoPosts } from '../src/scrapers/kakao';
 import { InstagramAdapter, latestInstagramPost, parseInstagramPost } from '../src/scrapers/instagram';
 
 const source: ScrapeSource = {
@@ -57,9 +56,9 @@ describe('source adapters', () => {
     expect((await new InstagramAdapter(async () => ig).scrape(source))?.externalId).toBe('902_1');
     expect(info).toHaveBeenCalledWith('902_1');
   });
-  it('loads Kakao through a headless page using a fixed HTML/response fixture', async () => {
+  it('loads Kakao through a JIT-less headless page using a fixed HTML/response fixture', async () => {
     const adapter = new KakaoAdapter(async () => {
-      const browser = await chromium.launch();
+      const browser = await launchKakaoBrowser();
       const original = browser.newPage.bind(browser);
       vi.spyOn(browser, 'newPage').mockImplementation(async (options) => {
         const page = await original(options);

@@ -27,9 +27,14 @@ export function parseKakaoPosts(payload: unknown): ScrapedPost | null {
   });
 }
 
+export function launchKakaoBrowser(): Promise<Browser> {
+  // Avoid SELinux execheap denials when V8 allocates executable memory in Podman.
+  return chromium.launch({ headless: true, args: ['--js-flags=--jitless'] });
+}
+
 export class KakaoAdapter implements ScraperAdapter {
   readonly type = 'kakao_channel';
-  constructor(private readonly launch: () => Promise<Browser> = () => chromium.launch({ headless: true })) {}
+  constructor(private readonly launch: () => Promise<Browser> = launchKakaoBrowser) {}
 
   async scrape(source: ScrapeSource): Promise<ScrapedPost | null> {
     const url = new URL(source.url);

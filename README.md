@@ -49,6 +49,8 @@ API가 시작할 때 마이그레이션과 멱등 시드를 실행합니다. Pos
 
 각 영속 볼륨은 전용 서비스만 사용하므로 `:Z`로 마운트합니다. SELinux가 활성화된 Podman VM에서 컨테이너를 재생성할 때 캐시·데이터의 보안 레이블을 새 컨테이너에 맞춰 갱신하며, 모델 캐시의 이전 레이블로 인한 `Permission denied`를 방지합니다.
 
+카카오 수집은 Chromium headless shell을 `headless: true`와 `--js-flags=--jitless`로 실행합니다. SELinux Enforcing 환경에서 V8의 실행 가능 메모리 할당이 `execheap`으로 차단되어 `browser.newPage: Target crashed`가 발생하는 문제를 방지합니다. SELinux 정책은 유지하며, JIT 비활성화로 JavaScript 실행 성능이 낮아질 수 있습니다. 수집 실패 시 자동 재시도는 하지 않습니다.
+
 Instagram 최초 로그인은 대화형 CLI로 진행합니다. 2FA 코드를 입력하거나 `.env`의 `INSTAGRAM_TOTP_SECRET`을 사용할 수 있습니다. 일반 이메일 인증 챌린지도 지원합니다. 앱에서 직접 확인해야 하는 챌린지는 Instagram에서 처리한 뒤 로그인 명령을 다시 실행하세요.
 
 ```sh
