@@ -1,0 +1,50 @@
+# 식단 API
+
+Nest 기반의 매장·식단 조회 및 관리자 등록 서버입니다. PostgreSQL에 정규화한 데이터를 저장하고 Cloudflare R2에 음식 사진과 OG 이미지를 보관합니다.
+
+## 실행
+
+명령은 저장소 루트에서 실행합니다. 환경 변수는 [루트 안내](../../README.md)의 첫 실행 절차와 `.env.example`을 참고하세요.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm db:migrate
+pnpm db:seed
+pnpm --filter @hanbis/api start:dev
+```
+
+기본 포트는 `4000`입니다. 실행 환경의 변수가 `.env` 값보다 우선하고, 환경 파일은 저장소 루트 `.env`, 현재 작업 디렉터리 `.env` 순으로 읽습니다. Zod 검증에 필요한 값이 없거나 형식이 맞지 않으면 서버 시작이 실패합니다.
+
+```sh
+pnpm --filter @hanbis/api build
+pnpm --filter @hanbis/api start:prod
+```
+
+## 디렉터리
+
+| 경로 | 역할 |
+| --- | --- |
+| `src/auth` | 관리자 인증 가드와 인증 모듈 |
+| `src/database` | Drizzle 스키마·연결·ALS 트랜잭션 |
+| `src/hanbis` | 매장 조회·등록·수정 |
+| `src/menus` | 날짜별 식단 조회·등록·삭제 |
+| `src/uploads` | R2 객체 업로드와 사전 서명 URL 발급 |
+| `src/og` | Pretendard 기반 OG 생성과 캐시 |
+| `src/health` | DB 상태 점검 |
+| `drizzle` | 마이그레이션 SQL과 스키마 기록 |
+| `test` | PostgreSQL HTTP 통합 테스트와 테스트 준비 코드 |
+
+`R2Storage.putObject`는 객체 키, 본문, 콘텐츠 타입과 선택적인 캐시 정책을 받습니다. PNG 형식과 OG 캐시 정책은 `MenuOgService`에서 지정합니다.
+
+## 검증
+
+```sh
+pnpm --filter @hanbis/api typecheck
+pnpm --filter @hanbis/api lint
+pnpm --filter @hanbis/api test
+pnpm --filter @hanbis/api test:e2e
+```
+
+통합 테스트는 Testcontainers로 PostgreSQL을 생성·종료합니다. Docker 호환 엔진이 실행 중이어야 합니다. R2 요청은 테스트 대역을 사용합니다.
+
+[개발 규칙](AGENTS.md)과 [API 사용 예시](../../README.md)를 참고하세요.

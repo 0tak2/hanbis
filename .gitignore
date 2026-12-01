@@ -1,7 +1,7 @@
-# macOS
+# macOS 파일
 .DS_Store
 
-# Local environment and credentials
+# 로컬 환경과 인증 정보
 .env
 .env.*
 !.env.example
@@ -9,10 +9,10 @@
 *.pem
 *.key
 
-# Local logs
+# 로컬 로그
 *.log
 
-# Dependencies and builds
+# 의존성과 빌드 결과
 node_modules/
 .next/
 dist/
@@ -25,7 +25,11 @@ coverage/
 test-results/
 playwright-report/
 
-# Runtime data and Instagram device/session secrets
+# 실행 데이터와 인스타그램 세션 정보
 data/
 session.json
 session.json.*
+
+# CLI 이관용 로컬 백업
+/apps/api-backup/
+/apps/web-backup/

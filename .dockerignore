@@ -10,3 +10,6 @@
 data
 test-results
 playwright-report
+
+apps/api-backup
+apps/web-backup

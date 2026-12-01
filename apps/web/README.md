@@ -1,0 +1,41 @@
+# 식단 웹
+
+Next.js App Router와 Astryx로 구성한 식단 조회 화면입니다. 오늘 식단, 매장별 이력, 날짜별 상세와 공유 메타데이터를 제공합니다.
+
+## 실행
+
+명령은 저장소 루트에서 실행합니다. `apps/web/.env.local`에 API 주소와 외부 공개 주소를 설정합니다.
+
+```dotenv
+API_INTERNAL_URL=http://127.0.0.1:4000
+SITE_URL=http://localhost:3000
+```
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @hanbis/web dev
+```
+
+웹 주소는 [http://localhost:3000](http://localhost:3000)입니다. 관리자 키와 R2 인증 정보는 API 서버에만 설정합니다.
+
+## 화면과 데이터
+
+- `/`: 오늘 식단과 매장 목록
+- `/hanbis/:id`: 매장 정보와 식단 이력
+- `/hanbis/:id/menus/:date`: 날짜별 식단·사진·공유 정보
+- `/api/hanbis`: 브라우저 요청을 API 서버로 전달하는 경로
+
+Cache Components와 Partial Prefetching을 사용합니다. 식단은 `connection()` 이후 요청마다 조회하고, 공유 크롤러에는 초기 HTML에 OG 메타데이터를 포함해 응답합니다.
+
+## 빌드와 검증
+
+```sh
+pnpm --filter @hanbis/web typecheck
+pnpm --filter @hanbis/web lint
+pnpm --filter @hanbis/web build
+pnpm --filter @hanbis/web start
+```
+
+웹 회귀 테스트는 빌드 후 저장소 루트에서 `pnpm test:web`으로 실행합니다. 테스트는 로컬 API 대역과 Playwright Chromium을 사용합니다.
+
+[화면 개발 규칙](AGENTS.md)과 [전체 실행 안내](../../README.md)를 참고하세요.

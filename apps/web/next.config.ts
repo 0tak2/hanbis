@@ -1,13 +1,12 @@
-import type { NextConfig } from 'next';
+import type { NextConfig } from "next";
 
-const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000';
-const config: NextConfig = {
+const nextConfig: NextConfig = {
+  agentRules: false,
+  // 공유 크롤러가 초기 HTML의 헤더에서 OG 메타데이터를 읽도록 한다.
+  htmlLimitedBots: /.*/,
   transpilePackages: ['@hanbis/contracts'],
-  async rewrites() {
-    return [
-      { source: '/api/:path*', destination: `${api}/api/:path*` },
-      { source: '/media/:path*', destination: `${api}/media/:path*` },
-    ];
-  },
+  cacheComponents: true,
+  partialPrefetching: true,
 };
-export default config;
+
+export default nextConfig;

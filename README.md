@@ -1,233 +1,169 @@
 # hanbis
 
-점심으로 한식 뷔페를 즐겨 찾는 직장인을 위한 급식 정보 제공 서비스이자 커뮤니티입니다.
+직장인을 위한 한식 뷔페 식단·이용 정보 서비스입니다. 운영자가 PC에서 식단표를 읽고 정제한 메뉴를 관리자 API로 등록합니다. 서버는 스크래핑이나 OCR을 실행하지 않으며 식단표 원본 이미지를 보관하지 않습니다. 매장이 게시한 음식 실물 사진은 선택적으로 등록할 수 있습니다.
 
-## 이름의 유래
-
-**한식 뷔페 → 한뷔 → 한뷔 + s → hanbis**
-
-## 만들고자 하는 서비스
-
-- 한식 뷔페의 식단과 이용 정보를 확인합니다.
-- 오늘의 점심 메뉴와 방문 경험을 공유합니다.
-- 한식 뷔페를 애용하는 직장인들이 정보를 나누고 소통합니다.
-
-## MVP
-
-등록된 한뷔의 최신 게시물 이미지를 매일 한국 시간 10시에 수집하고 PaddleOCR로 원문을 읽습니다. 홈에는 **식단 날짜가 오늘인 식단**만 표시하고, 한뷔를 누르면 날짜별 원본 이미지와 식단 텍스트를 볼 수 있습니다. 오늘 날짜로 확인된 식단이 없으면 미등록으로 표시합니다. 식단 날짜는 내용의 날짜 → 소스 게시일 → 수집일 순서로 결정합니다.
-
-인증·관리자 화면·쓰기 API는 없습니다. 운영자는 DB와 CLI로 대상을 관리합니다. 수집 이전 게시물 일괄 조회, 메뉴 분류·교정, 게시물 편집 버전 보관, 커뮤니티는 구현 범위에 포함하지 않습니다.
+## 구성
 
 | 위치 | 역할 |
 | --- | --- |
-| `apps/web` | Next.js App Router, React 19, Astryx 기본 테마 |
-| `apps/api` | Nest 모노리스, Prisma/PostgreSQL, 크론, Playwright/igflare 수집, OCR 처리 |
-| `apps/ocr-worker` | Python 3.11, FastAPI, PaddleOCR 한국어 CPU 모델, uv |
-| `packages/contracts` | 프론트·백엔드 공유 조회 응답 타입 |
+| `apps/api` | NestJS, Zod DTO, Drizzle/PostgreSQL, 관리자 API, R2, 식단 OG 생성 |
+| `apps/web` | Next.js App Router, React, Astryx, 서버 메타데이터 |
+| `packages/contracts` | 도메인별 공유 인터페이스. `@hanbis/contracts/hanbi`, `/menu`, `/upload`로 직접 import |
+| `ops` | 운영자 PC용 메뉴 후보 추출 도구·의존성·테스트 |
+| `scripts` | 구조 검사와 린트 규칙 |
 
-## Docker Compose로 실행
+API는 컨트롤러 → 서비스 → 레포지토리 구조입니다. 일반 레포지토리는 테이블 하나를 담당하고 조인은 전용 레포지토리로 분리합니다. 서비스가 업무 규칙과 ALS 트랜잭션을 담당합니다. 중첩 트랜잭션은 기존 트랜잭션에 합류하며 내부 실패를 catch해도 전체 커밋을 거부합니다. 상세 규칙은 [API 개발 규칙](apps/api/AGENTS.md)에 있습니다.
 
-Docker Compose v2 또는 Podman Compose를 사용합니다. OCR은 호스트에 맞는 ARM64·AMD64 CPU 컨테이너로 실행하며 ARM Mac에서도 에뮬레이션 없이 동작합니다. 최초 실행 시 한국어 모델을 다운로드합니다.
+모든 PK·관계 ID는 DB에서 bigint, API에서는 10진수 문자열입니다. **DB 외래 키 제약은 없으며 참조 정합성은 서비스에서 관리합니다.** 식단은 매장·날짜당 한 건이며 재등록하면 ID를 유지하면서 메뉴와 음식 사진 전체를 교체합니다. 날짜는 한국 날짜 `YYYY-MM-DD`이고 운영자가 확정합니다.
 
-```sh
-cp .env.example .env
-# .env에 스크랩용 Instagram 계정·비밀번호를 설정
-docker compose up --build -d
-# 별도 터미널에서 서비스별 로그를 확인합니다.
-docker compose logs -f api
-docker compose logs -f ocr-worker
-```
+## 첫 실행
 
-- 웹: http://localhost:3000
-- 읽기 API: http://localhost:4000/api/hanbis
-- 상태: http://localhost:4000/health
-- PostgreSQL: `127.0.0.1:5432` (`.env`의 `POSTGRES_PORT`로 변경 가능)
-
-API가 시작할 때 마이그레이션과 멱등 시드를 실행합니다. PostgreSQL, 이미지, Instagram 세션, OCR 모델을 각각 named volume에 보관하며 컨테이너를 재생성해도 유지합니다. `docker compose down -v`는 이 데이터를 삭제합니다. OCR 워커 포트는 외부에 공개하지 않습니다.
-
-`docker`가 Podman 별칭인 환경에서는 `podman compose up --build -d`를 사용해도 됩니다. [Podman Compose 1.0.6](https://github.com/containers/podman-compose/blob/v1.0.6/podman_compose.py)은 서비스의 `platform`을 빌드에 전달하지 않아 빌드·실행 아키텍처가 달라질 수 있으므로 플랫폼을 강제하지 않고 호스트의 네이티브 아키텍처를 사용합니다. 이 버전의 원격 로그 조회는 여러 컨테이너를 한 번에 지정할 수 없으므로 위와 같이 서비스별로 실행합니다.
-
-각 영속 볼륨은 전용 서비스만 사용하므로 `:Z`로 마운트합니다. SELinux가 활성화된 Podman VM에서 컨테이너를 재생성할 때 캐시·데이터의 보안 레이블을 새 컨테이너에 맞춰 갱신하며, 모델 캐시의 이전 레이블로 인한 `Permission denied`를 방지합니다.
-
-카카오 수집은 Chromium headless shell을 `headless: true`와 `--js-flags=--jitless`로 실행합니다. SELinux Enforcing 환경에서 V8의 실행 가능 메모리 할당이 `execheap`으로 차단되어 `browser.newPage: Target crashed`가 발생하는 문제를 방지합니다. SELinux 정책은 유지하며, JIT 비활성화로 JavaScript 실행 성능이 낮아질 수 있습니다. 수집 실패 시 자동 재시도는 하지 않습니다.
-
-Instagram 최초 로그인은 대화형 CLI로 진행합니다. 2FA 코드를 입력하거나 `.env`의 `INSTAGRAM_TOTP_SECRET`을 사용할 수 있습니다. 일반 이메일 인증 챌린지도 지원합니다. 앱에서 직접 확인해야 하는 챌린지는 Instagram에서 처리한 뒤 로그인 명령을 다시 실행하세요.
-
-```sh
-docker compose exec api pnpm cli instagram:login
-docker compose exec api pnpm cli scrape --all
-```
-
-매 수집마다 로그인하지 않고 저장된 장치·세션을 재사용합니다. 만료·차단·추가 인증 요구는 실패 이력에 남기며, 운영자가 위 명령으로 세션을 갱신합니다. 로그인 명령의 새 세션은 다음 수집부터 적용됩니다.
-
-## 로컬 개발
-
-Node **22.23.5**, pnpm **10.34.9**, Python **3.11**, uv가 필요합니다. `.nvmrc`와 `packageManager`를 기준으로 도구 버전을 맞춥니다.
+Node 22.23.5 이상 23 미만, pnpm 10.34.9, PostgreSQL 17을 사용합니다.
 
 ```sh
 cp .env.example .env
-nvm install
-nvm use
+# .env의 관리자 키와 R2 설정을 채웁니다.
 corepack enable
-pnpm install
-pnpm --filter @hanbis/api exec playwright install chromium
-docker compose up -d postgres
-pnpm db:generate
+pnpm install --frozen-lockfile
+```
+
+`ADMIN_API_KEY`는 32자 이상이며 운영 환경마다 무작위로 생성합니다. `openssl rand -hex 32`로 만들 수 있습니다. 키와 R2 인증정보는 API에만 전달하고 web·클라이언트 코드에 넣지 않습니다.
+
+### 새 DB 정책
+
+이 릴리즈는 기존 Prisma DB와 호환되지 않습니다. 데이터·UUID·기존 응답 형식의 이전은 지원하지 않습니다. **새 빈 DB를 준비해서 마이그레이션합니다.** 기존 DB나 볼륨을 자동 삭제하지 않습니다. Compose도 기존 `pg_data`와 다른 `pg_data_release` 볼륨을 사용하므로 이전 데이터는 남아 있습니다. 같은 PostgreSQL 포트를 사용하는 기존 스택은 먼저 정지하거나 `POSTGRES_PORT`를 변경하세요.
+
+```sh
 pnpm db:migrate
 pnpm db:seed
-```
-
-별도 터미널에서 실행합니다.
-
-```sh
-# Python 의존성과 모델은 첫 실행 시 설치·다운로드됩니다.
-pnpm --filter @hanbis/ocr-worker dev
-```
-
-```sh
 pnpm dev
 ```
 
-API·시드·마이그레이션·CLI는 루트 `.env`를 읽습니다. Next는 기본적으로 `127.0.0.1:4000`의 API에 연결하며 다른 주소를 쓰려면 실행 환경에 `API_INTERNAL_URL`을 설정합니다. 브라우저의 API·이미지 요청은 Next가 Nest로 프록시합니다.
+시드는 ID `1` 밥플러스 서울숲점, ID `2` 그린한식뷔페를 추가하며 기존 ID의 매장 정보는 덮어쓰지 않습니다. 새 매장은 관리자 API로 등록합니다. 마이그레이션 생성은 개발 시 `pnpm db:generate`, 적용은 `pnpm db:migrate`입니다.
 
-## 대상 추가와 스케줄 변경
-
-시드:
-
-| 한뷔 | 소스 ID | 타입 | 대상 |
-| --- | --- | --- | --- |
-| 밥플러스 서울숲점 | `10000000-0000-4000-8000-000000000001` | `kakao_channel` | https://pf.kakao.com/_jxjLzn/posts |
-| 그린한식뷔페 | `10000000-0000-4000-8000-000000000002` | `instagram` | https://www.instagram.com/green_food_buffet/ |
-
-시드는 고정 ID를 사용하며 재실행해도 기존 이름·URL·설정·크론·활성 여부를 덮어쓰지 않습니다.
+### 컨테이너 실행
 
 ```sh
-docker compose exec postgres psql -U hanbis -d hanbis
+docker compose up --build -d
+docker compose logs -f api
 ```
 
-```sql
--- 한뷔와 소스를 한 번에 추가합니다. 같은 한뷔에 소스를 더 연결할 수도 있습니다.
-WITH new_hanbi AS (
-  INSERT INTO "Hanbi" (id, name) VALUES (gen_random_uuid(), '새 한뷔') RETURNING id
-)
-INSERT INTO "ScrapeSource" (id, "hanbiId", type, url, config, cron)
-SELECT gen_random_uuid(), id, 'instagram', 'https://www.instagram.com/example_buffet/',
-       '{"username":"example_buffet"}'::jsonb, '0 10 * * *'
-FROM new_hanbi;
+Podman 환경에서는 `podman compose`를 사용할 수 있습니다. API 시작 시 마이그레이션과 멱등 시드를 실행합니다. API·web에는 파일 저장 볼륨이 없고 PostgreSQL만 영속 볼륨을 사용합니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 
--- Kakao는 type='kakao_channel', URL='https://pf.kakao.com/_채널ID/posts', config='{}'를 사용합니다.
-UPDATE "ScrapeSource" SET cron = '0 11 * * *' WHERE id = '대상 소스 UUID';
-UPDATE "ScrapeSource" SET active = false WHERE id = '대상 소스 UUID';
-```
+- [웹 화면](http://localhost:3000)
+- [API 서버](http://localhost:4000/api/hanbis)
+- [상태 점검](http://localhost:4000/health)
 
-크론은 **5개 필드·분 단위·Asia/Seoul 고정**입니다. 매분 DB 설정을 다시 읽으므로 재시작할 필요가 없습니다. 같은 소스의 동시 실행은 PG advisory lock으로 막고 예약 시각별 고유 키로 중복 실행을 방지합니다. 서버가 중단된 동안 놓친 예약을 소급 실행하지 않습니다. API는 상시 실행하는 단일 인스턴스 구성이 기본입니다.
+`SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
 
-기존 타입은 DB에 대상만 추가합니다. 새로운 플랫폼은 `ScraperAdapter` 구현을 추가하고 `ScraperRegistry`에 등록합니다. 게시 시각·원문 URL·이미지 목록을 반환하면 공통 저장/OCR 파이프라인이 처리합니다.
+OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.3.9 Regular/Bold를 사용합니다. 별도 시스템 폰트 설치 없이 macOS와 Linux에서 같은 폰트로 렌더링하며, PNG는 메모리에서만 생성합니다. 폰트 라이선스는 같은 디렉터리에 포함됩니다.
 
-카카오는 화면 최상단 글(고정 글 포함), Instagram은 사용자 피드 첫 페이지에서 게시 시각이 가장 최근인 글을 선택합니다. Instagram 피드에서 시각을 확인할 수 없으면 첫 비고정 게시물의 상세 정보를 조회합니다. 최신 글에 이미지가 없으면 이전 글로 대체하지 않습니다. 캐러셀의 사진만 순서대로 수집하며 동영상·릴스 표지는 제외합니다. 게시 시각이 없어도 수집을 진행합니다.
+## Cloudflare R2 설정
 
-### 식단 날짜 정책
+1. 버킷을 만들고 해당 버킷의 객체 읽기·쓰기 권한을 가진 API 자격증명을 준비합니다.
+2. `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`을 API 환경에 설정합니다.
+3. 버킷에 공개 도메인을 연결하고 `CDN_BASE_URL=https://cdn.your-domain.example`로 설정합니다. 운영에서는 `r2.dev` 대신 공개 도메인을 사용합니다.
+4. 필요하면 CDN 캐시 규칙을 적용합니다. OG는 입력 해시별 경로와 immutable 캐시 헤더를 사용합니다.
 
-본문과 이미지 OCR의 `2026-11-23`, `2026.11.23`, `2026/11/23`, `2026년 11월 23일`, `11월 23일`, `11/23`, `11.23` 형식을 읽습니다. 연도가 없을 때만 소스 게시일(없으면 수집일)과 가장 가까운 연도를 보충하며 연말·연초를 처리합니다.
+사전 서명된 PUT 요청은 R2 S3 API 도메인, 공개 이미지는 CDN 도메인을 사용합니다. 브라우저로 직접 업로드한다면 R2 CORS에 실제 도구의 출처 주소, `PUT`, `Content-Type`을 허용하세요. curl 업로드에는 CORS 설정이 필요하지 않습니다. 참고: [R2 사전 서명 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [공개 버킷과 도메인](https://developers.cloudflare.com/r2/buckets/public-buckets/).
 
-이미지 다운로드·OCR 처리가 끝나면 다음 우선순위로 한국 날짜를 결정합니다.
+## 운영자 등록
 
-1. **내용**: 이미지 또는 게시글 본문에서 확인한 날짜 (`CONTENT`).
-2. **소스 메타데이터**: 내용에 날짜가 없으면 카카오의 게시/생성 시각, Instagram의 게시 시각 (`SOURCE_METADATA`).
-3. **수집 시점**: 소스 시각도 없으면 해당 게시물을 최초 수집한 시각 (`SCRAPED_AT`). 같은 게시물을 다시 수집해도 이 날짜를 이동시키지 않습니다.
+예제의 `API_URL`, `ADMIN_API_KEY`는 셸 환경변수로 설정합니다. 관리자 API는 모두 `x-admin-api-key`를 요구합니다. 관리자 화면이나 Instagram 로그인·수집·OCR 재시도 API는 제공하지 않습니다.
 
-“오늘/내일”만 적힌 글은 내용에서 명시적 날짜를 찾지 못한 것으로 처리합니다. 여러 명시적 날짜가 충돌하는 주간 식단 등은 임의로 하나를 고르지 않고 `CONFLICT`로 남깁니다. 날짜를 결정한 단계는 `MenuPost.mealDateBasis`, 구체적인 추출 근거는 `mealDateEvidence`에 보관합니다. 상세 화면은 게시일·수집일 기준 여부를 표시합니다.
-
-`mealDateStatus`: `PENDING`(이미지 처리 대기), `CONFIRMED`(날짜 결정), `CONFLICT`(내용 날짜 충돌), `UNRESOLVED`(이전 정책 호환 상태). 홈에는 `CONFIRMED`만 포함합니다. 미확정 이력도 상세 화면에서 확인할 수 있습니다. 날짜 내림차순, 같은 날짜는 최초 수집 시각 내림차순이며 미확정은 마지막에 표시합니다. 정책 마이그레이션 후 API가 기존 OCR로 날짜를 다시 계산하므로 재다운로드·재추론은 필요하지 않습니다.
-
-프론트의 자동 인식 안내는 페이지당 최대 한 번만 표시합니다. 이미지별로 같은 주의 문구를 반복하지 않습니다.
-
-## 수집·OCR 운영
+### 매장
 
 ```sh
-pnpm scrape --source 10000000-0000-4000-8000-000000000001
-pnpm scrape --all
-pnpm ocr:retry --image <이미지-UUID>
-pnpm ocr:retry --failed
-
-# Compose에서는 각 명령을 다음처럼 실행합니다.
-docker compose exec api pnpm cli scrape --source 10000000-0000-4000-8000-000000000001
-docker compose exec api pnpm cli ocr:retry --failed
+curl --fail-with-body "$API_URL/api/admin/hanbis" \
+  -H "x-admin-api-key: $ADMIN_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"새 한뷔","address":"서울시 예시 주소","latitude":37.54,"longitude":127.04,"businessDays":[1,2,3,4,5],"businessHours":"평일 11:00~14:00","isClosed":false}'
 ```
 
-수집 CLI는 다운로드 후 종료하고, 실행 중인 API가 5초 주기로 대기 이미지를 OCR 워커에 전달합니다. 원본을 먼저 저장하므로 OCR 실패 중에도 이미지를 볼 수 있습니다. OCR은 이미지별로 성공·실패를 기록하며 `ocr:retry`는 실패 이미지만 대기로 돌립니다. 중단된 `PROCESSING` 이미지는 다음 소비자가 자동 재개합니다. 네트워크·모델 오류로 실패한 작업은 자동 반복하지 않습니다.
+`businessDays`는 일요일 `0`부터 토요일 `6`까지입니다. `null`은 미확인, 빈 배열은 정기 영업일 없음입니다. 좌표는 두 값을 함께 입력하거나 함께 `null`로 지웁니다. 주소·좌표·영업 정보는 미입력 시 `null`, 폐업 여부는 기본 `false`입니다. 수정은 `PATCH /api/admin/hanbis/:id`, 관리자 목록은 `GET /api/admin/hanbis`입니다.
 
-동일 게시물 ID는 하나의 식단으로 유지하고 이미지 해시가 같으면 파일·OCR을 중복 생성하지 않습니다. 수정된 이미지의 결과는 재인식하며, 게시물 편집 버전은 별도로 보관하지 않습니다. 파일은 내용 해시로 저장하며 자동 삭제하지 않습니다.
+폐업 매장은 홈에서 제외하고 기존 매장 상세·일자별 식단은 폐업 표시와 함께 유지합니다. 공개 매장 삭제 API는 제공하지 않습니다.
 
-```sql
-SELECT id, "sourceId", trigger, status, "startedAt", "finishedAt", error
-FROM "ScrapeRun" ORDER BY "startedAt" DESC LIMIT 30;
+### 음식 사진 등록
 
-SELECT id, "postId", position, "ocrStatus", "ocrText", "ocrError"
-FROM "MenuImage" ORDER BY "createdAt" DESC LIMIT 30;
+식단표가 아닌 **음식 실물 사진**에만 사용합니다. 지원 형식은 JPEG·PNG·WebP, 최대 크기는 20 MiB입니다.
+
+```sh
+curl --fail-with-body "$API_URL/api/admin/uploads/presign" \
+  -H "x-admin-api-key: $ADMIN_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"contentType":"image/jpeg","size":123456}' > /tmp/upload.json
 ```
 
-`ScrapeRun.status`: `RUNNING / SUCCEEDED / UNCHANGED / FAILED`.
-`MenuImage.ocrStatus`: `PENDING / PROCESSING / SUCCEEDED / FAILED`.
-줄별 텍스트·신뢰도·좌표·모델 정보는 `MenuImage.ocrResult`에 저장합니다.
+`size`는 실제 파일 바이트 수입니다. 응답은 `{ uploadUrl, cdnUrl, headers, expiresAt }`이며 서명은 10분간 유효합니다. 다음 예제는 JSON 조회에 jq를 사용합니다.
 
-`.env`, `data/`, 세션 파일은 Git에 포함하지 않습니다. DB·볼륨을 함께 백업해야 원본과 이력을 복원할 수 있습니다.
+```sh
+curl --fail-with-body -X PUT "$(jq -r .uploadUrl /tmp/upload.json)" \
+  -H 'Content-Type: image/jpeg' \
+  --upload-file /path/to/food.jpg
+jq -r .cdnUrl /tmp/upload.json
+```
 
-## 조회 API
+발급 시 지정한 MIME·크기와 실제 업로드가 일치해야 합니다. `Content-Length`는 curl 또는 브라우저가 실제 파일에서 설정합니다. 업로드 성공 후 CDN URL을 아래 식단의 `photoUrls`에 넣습니다. **별도 complete 호출은 없습니다.** 서버는 운영자의 업로드 성공 여부를 신뢰하고 등록 시 R2 존재 확인을 하지 않습니다. 설정된 CDN의 `food-photos/` 경로 URL만 허용합니다.
+
+### 식단
+
+로컬 후보 추출과 설치 방법은 [운영 도구 안내](ops/README.md)를 참고하세요. 운영자가 최종 메뉴 이름과 식단 날짜를 확정합니다.
+
+```sh
+curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29" \
+  -H "x-admin-api-key: $ADMIN_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"items":["제육볶음","김치찌개","공기밥"],"sourceUrl":"https://example.com/posts/menu","publishedAt":null,"photoUrls":[]}'
+```
+
+API 입력에서 메뉴 이름은 순서 있는 문자열 배열, 사진도 순서 있는 CDN URL 배열입니다. DB에서는 메뉴 항목·사진·영업일·OG 캐시를 별도 테이블로 정규화하며, 서비스 트랜잭션에서 변경·삭제의 정합성을 보장합니다. 사진이 없어도 등록할 수 있습니다. `publishedAt`과 `photoUrls`는 생략하면 각각 `null`, `[]`입니다. 같은 날짜 재요청은 기존 식단을 교체합니다. 삭제는 `DELETE /api/admin/hanbis/:id/menus?date=:date`이며 파일은 자동 삭제하지 않습니다.
+
+## 조회·공유 API
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/hanbis?date=YYYY-MM-DD` | `{ date, hanbis: [{ id, name, menus }] }`, 기본 날짜는 한국의 오늘 |
-| `GET /api/hanbis/:id` | `{ id, name }` |
-| `GET /api/hanbis/:id/menus?cursor=...&limit=20` | `{ items, nextCursor }`, 최대 50개, 식단 날짜·최초 수집 시각 내림차순 |
-| `GET /media/:imageId` | 저장된 원본 이미지 |
-| `GET /health` | DB·워커 정상이면 200, 장애 시 503 |
+| `GET /api/hanbis?date=YYYY-MM-DD` | `{ date, hanbis: [{ ...hanbi, menu }] }`, 기본 날짜는 한국의 오늘, 식단이 없으면 `menu: null` |
+| `GET /api/hanbis/:id` | 매장 위치·영업 정보·폐업 여부 |
+| `GET /api/hanbis/:id/menus?cursor=...&limit=20` | `{ items, nextCursor }`, 날짜 내림차순, 최대 50개 |
+| `GET /api/hanbis/:id/menus?date=:date` | 해당 날짜 식단과 음식 사진 CDN URL |
+| `GET /api/hanbis/:id/menus/og?date=:date` | `{ imageUrl, width, height }`, OG 최초 생성 및 재사용 |
+| `GET /health` | DB 연결 정상이면 200, 장애 시 503 |
 
-활성 한뷔만 조회할 수 있습니다. 식단 없는 한뷔도 홈 응답에 포함합니다. 이미지를 하나도 다운로드하지 못한 게시물은 조회에서 제외합니다. 오류 상세와 세션 정보는 공개 응답에 포함하지 않습니다.
+매장 이력 페이지는 `/hanbis/:id`, 일자별 공유 페이지는 `/hanbis/:id/menus/:date`입니다. 일자별 페이지 최초 조회 때 서버에서 매장명·날짜·메뉴 이름으로 1200×630 PNG를 생성해 R2에 올립니다. 식단 등록 직후 `ogImageUrl`은 `null`이고 생성 이후 CDN URL을 제공합니다. 홈·매장 이력은 기본 OG를 사용합니다. `menu_og_images.content_hash`는 매장명·날짜·메뉴·템플릿 버전의 SHA-256으로, 같은 콘텐츠의 생성 중복을 줄이고 변경 시 캐시를 무효화하며 생성 중 수정된 식단에 이전 이미지를 게시하지 않도록 사용합니다.
 
-내부 워커는 `GET /health`, `POST /ocr`를 제공합니다. OCR 입력은 multipart의 `image`(최대 20 MiB), 응답은 `{ text, lines: [{ text, confidence, polygon }], model }`입니다.
+OG는 음식 사진을 합성하지 않습니다. 긴 메뉴 목록은 요약하며 전체 식단은 본문에 표시합니다. 입력과 템플릿 버전의 해시를 경로로 사용하므로 수정 후에는 새 URL이 생성됩니다. 생성 중 수정된 이전 결과는 현재 식단에 연결하지 않습니다. R2·렌더링 장애 시 기본 OG를 제공하고 다음 요청에서 다시 시도합니다. 이전 OG와 연결 해제된 음식 사진의 자동 정리는 이번 릴리즈에 포함하지 않습니다.
+
+## 프레임워크 기본 구성
+
+API는 Nest CLI 12.0.15의 기본 ESM·Vitest·Oxlint 템플릿으로 생성했습니다. 생성된 TypeScript·Nest CLI 설정을 유지하고, `ConfigService`, Drizzle, Zod, R2, PNG 렌더링 의존성을 pnpm으로 추가했습니다. Oxlint의 기본 타입 검사에 메서드 간 빈 줄·기본 JS 중괄호 스타일(여는 중괄호는 같은 줄) 검사를 추가했습니다. `pnpm --filter @hanbis/api start:dev`와 `pnpm --filter @hanbis/api build`는 Nest CLI를 직접 사용합니다.
+
+웹은 create-next-app 16.4.6의 App Router·TypeScript·ESLint 템플릿에서 시작해 Astryx 화면을 이관했습니다. 생성된 Cache Components·Partial Prefetching 설정을 유지하며, 요청별 식단 데이터는 `connection()` 이후 조회합니다. 단위 테스트는 소스 옆, PostgreSQL HTTP e2e는 `apps/api/test`에 있습니다. 백업 앱은 로컬의 `apps/api-backup`, `apps/web-backup`에 보존하며 워크스페이스·Git·Docker 대상에서 제외합니다.
 
 ## 검증
 
 ```sh
-pnpm db:generate
 pnpm typecheck
 pnpm lint
 pnpm test
-pnpm test:worker
+pnpm test:python
 pnpm build
+pnpm test:web
 pnpm --filter @hanbis/web exec astryx doctor --built src
 ```
 
-통합 테스트는 데이터를 초기화하므로 **이름이 `_test`로 끝나는 전용 DB**만 허용합니다. 먼저 해당 DB에 마이그레이션을 적용합니다. 테스트는 로컬 포트 `18080`에서 이미지·OCR 응답 fixture를 제공합니다.
+Nest CLI 기본 Vitest로 서비스 스펙을 실행하고, HTTP e2e 테스트는 Testcontainers가 생성한 PostgreSQL 17 전용 컨테이너에서 Drizzle 마이그레이션을 적용합니다. Docker 호환 엔진이 실행 중이어야 하며 외부 DB URL은 사용하지 않습니다. 테스트 종료 시 컨테이너를 제거합니다. Podman에서는 필요에 따라 `DOCKER_HOST`를 해당 소켓으로 지정하고 `TESTCONTAINERS_RYUK_DISABLED=true`를 설정하세요.
 
 ```sh
-docker compose exec postgres createdb -U hanbis hanbis_test
-DATABASE_URL=postgresql://hanbis:hanbis-local@127.0.0.1:5432/hanbis_test pnpm db:migrate
-HANBIS_TEST_DATABASE_URL=postgresql://hanbis:hanbis-local@127.0.0.1:5432/hanbis_test pnpm test:integration
+pnpm test:integration
 ```
 
-`pnpm test`는 외부 서비스에 접속하지 않으며 Playwright Chromium이 필요합니다. `test:worker`는 가짜 추론 엔진으로 HTTP 입력·출력·실패를 검증합니다. 실제 카카오 수집과 PaddleOCR 추론은 실행 환경에서 별도로 확인하고, Instagram 실수집에는 유효한 계정과 세션이 필요합니다.
+일반 테스트는 외부 서비스에 접속하지 않습니다. `pnpm test:web`은 빌드 후 실행하며 로컬 API 대역와 Playwright Chromium으로 모바일·데스크톱, 더 보기, 최초 HTML의 OG를 검증합니다. Chromium이 없으면 `pnpm exec playwright install chromium`으로 설치합니다. PostgreSQL 통합 테스트는 실제 트랜잭션·관리자 HTTP API·참조 검증·페이지네이션·OG 변경 경쟁을 확인하며 R2 저장만 가짜 어댑터로 대체합니다. 실제 R2에는 설정 후 음식 사진 사전 서명 PUT과 일자별 페이지의 PNG CDN 조회를 별도로 확인하세요.
 
-### 2026-11-22 검증 결과
+## 브랜치와 릴리즈
 
-- 단위/fixture 24개, PostgreSQL 통합 10개, Python 워커 4개 통과. 린트·타입 검사·프로덕션 빌드 통과.
-- 실제 카카오 이미지 다운로드 → PaddleOCR 한국어 추론 → PostgreSQL 저장 → API 반환 확인. 11월 20일 게시 이미지의 **11월 23일 식단 날짜**를 내용에서 추출했으며, 재수집 시 게시물 1개·이미지 1개를 유지하고 실행 이력만 추가됨.
-- 별도로 생성한 한국어 이미지의 “오늘의 식단 / 제육볶음 / 김치찌개”를 실제 CPU 모델로 확인.
-- 375px 모바일·1280px 데스크톱 화면 확인. 가로 넘침 없음, 20개에서 21개로 더 보기 정상, 자동 인식 안내는 페이지당 한 번.
-- 계정 설정 후 `igflare` 실제 로그인 → 그린한식뷔페 최신 게시글 이미지 9장 다운로드 → PaddleOCR 9장 처리 → DB 저장·조회 API 반환 확인. 원본 이미지 API 9건의 SHA-256 일치 확인. 저장된 세션을 재사용한 두 번째 수집은 `UNCHANGED`이며 게시물 1개·이미지 9개를 유지함. 식단 날짜는 게시글 메타데이터 기준 11월 20일로 결정됨.
-- 실제 DB와 Prisma 스키마 차이 없음. 컨테이너 실행 검증은 아래 2026-11-23 Podman 결과를 참고합니다.
-
-### 2026-11-23 Podman 호환성 검증
-
-- Mac ARM64, Podman 4.9.2 클라이언트·4.9.3 서버, Podman Compose 1.0.6에서 이미지 빌드와 서비스 기동 확인.
-- 네이티브 ARM64 Paddle CPU 사용, 헬스체크 `CMD-SHELL` 전환, 모델 검사 환경변수 수정 및 전용 볼륨 `:Z` 레이블 적용.
-- 웹 HTTP 200, PostgreSQL·OCR·API 정상 헬스체크 확인. 컨테이너 안에서 카카오·Instagram 실제 수집과 이미지 10장 OCR 완료.
-- 전체 컨테이너 재생성 후 게시물 2개·이미지 10개·OCR 결과·Instagram 세션·모델 캐시 보존 확인. 캐시 재다운로드 없이 재기동.
-- Docker Desktop과 Linux AMD64에서의 직접 실행은 별도 미검증.
-
-## 브랜치
-
-- `main`: 배포 기준 브랜치
-- `dev`: 개발 통합 브랜치이자 일반 PR의 기본 대상
+- `main`: 배포 기준
+- `dev`: 개발 통합, 일반 PR 기본 대상
 - `prefix/eng-task-summary`: 작업 브랜치
+
+작업 단위별 한국어 커밋과 `Co-authored-by: Codex <noreply@openai.com>`을 사용합니다. PR 제목은 `prefix(scope): 한국어 요약`, 본문은 한국어로 작성하고 마지막에 `🤖 이 PR은 Codex가 작성했습니다`를 붙입니다.

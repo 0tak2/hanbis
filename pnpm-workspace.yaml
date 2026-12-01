@@ -1,13 +1,12 @@
 packages:
   - apps/*
+  - "!apps/api-backup"
+  - "!apps/web-backup"
   - packages/*
 
 onlyBuiltDependencies:
   - '@nestjs/core'
-  - '@prisma/client'
-  - '@prisma/engines'
   - esbuild
-  - prisma
   - sharp
   - unrs-resolver
 

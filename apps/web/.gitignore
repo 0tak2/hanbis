@@ -1,0 +1,41 @@
+# Git 제외 규칙은 https://help.github.com/articles/ignoring-files/를 참고한다.
+
+# 의존성
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# 테스트 결과
+/coverage
+
+# Next.js 빌드 결과
+/.next/
+/out/
+
+# 배포 빌드 결과
+/build
+
+# 기타 로컬 파일
+.DS_Store
+*.pem
+
+# 디버그 로그
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# 환경 변수 파일
+.env*
+
+# Vercel 설정
+.vercel
+
+# TypeScript 생성 파일
+*.tsbuildinfo
+next-env.d.ts
