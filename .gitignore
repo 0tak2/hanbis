@@ -29,3 +29,7 @@ playwright-report/
 data/
 session.json
 session.json.*
+
+# Local CLI migration sources
+/apps/api-backup/
+/apps/web-backup/
