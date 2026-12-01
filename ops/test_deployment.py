@@ -104,7 +104,8 @@ class DeploymentTests(unittest.TestCase):
             with urllib.request.urlopen(request, context=self.context, timeout=15) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as response:
-            return response.code, response.read()
+            with response:
+                return response.code, response.read()
 
     def test_01_초기화와_복제본_기동(self):
         for service in ("api", "web"):
@@ -145,12 +146,16 @@ class DeploymentTests(unittest.TestCase):
             run(ENGINE + ["stop", container])
             try:
                 for _ in range(5):
-                    self.assertEqual(200, self.request(path)[0])
+                    self.assertEqual(200, self.request(path)[0], f"{service} 복제본 중단 후 {path}")
                 run(ENGINE + ["rm", container])
                 self.compose_run("up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", service)
                 time.sleep(6)
                 for _ in range(6):
-                    self.assertEqual(200, self.request(path)[0])
+                    self.assertEqual(200, self.request(path)[0], f"{service} 복제본 재생성 후 {path}")
+            except Exception:
+                print(self.compose_run("ps", "-a").stdout, flush=True)
+                print(self.compose_run("logs", "--no-color", "--tail", "100", "gateway", "api", "web").stdout, flush=True)
+                raise
             finally:
                 self.compose_run("up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", service)
 
