@@ -33,22 +33,24 @@ pnpm install --frozen-lockfile
 
 이 릴리즈는 기존 Prisma DB와 호환되지 않습니다. 데이터·UUID·기존 응답 형식의 이전은 지원하지 않습니다. **새 빈 DB를 준비해서 마이그레이션합니다.** 기존 DB나 볼륨을 자동 삭제하지 않습니다. Compose도 기존 `pg_data`와 다른 `pg_data_release` 볼륨을 사용하므로 이전 데이터는 남아 있습니다. 같은 PostgreSQL 포트를 사용하는 기존 스택은 먼저 정지하거나 `POSTGRES_PORT`를 변경하세요.
 
-```sh
-pnpm db:migrate
-pnpm db:seed
-pnpm dev
-```
+로컬 DB 기동과 마이그레이션·시드·서버 실행은 아래 개발 절차를 따릅니다.
 
 시드는 ID `1` 밥플러스 서울숲점, ID `2` 그린한식뷔페를 추가하며 기존 ID의 매장 정보는 덮어쓰지 않습니다. 새 매장은 관리자 API로 등록합니다. 마이그레이션 생성은 개발 시 `pnpm db:generate`, 적용은 `pnpm db:migrate`입니다.
 
-### 컨테이너 실행
+### 개발 DB와 서버 실행
 
 ```sh
-docker compose up --build -d
-docker compose logs -f api
+docker compose -f compose.dev.yaml up -d --wait
+pnpm db:migrate
+pnpm db:seed
+API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 ```
 
-Podman 환경에서는 `podman compose`를 사용할 수 있습니다. API 시작 시 마이그레이션과 멱등 시드를 실행합니다. API·web에는 파일 저장 볼륨이 없고 PostgreSQL만 영속 볼륨을 사용합니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
+개발 Compose에는 PostgreSQL 17만 있으며 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩합니다. API·웹은 CLI로 각각 한 개씩 실행하고 소스 변경을 반영합니다. DB 비밀번호·포트를 바꾸면 `.env`의 `DATABASE_URL`도 맞추세요.
+
+운영은 별도 `compose.prod.yaml`을 사용합니다. VM 한 대에 Nginx 1개·API 2개·웹 2개·PostgreSQL 1개를 실행합니다. 마이그레이션·시드는 초기화 서비스에서 한 번 실행합니다. GHCR 이미지 게시, Origin 인증서, DB의 VCN 접근 제한과 Bastion 연결은 [운영 배포 절차](ops/deploy.md)를 따르세요.
+
+개발·운영의 프로젝트명과 DB 볼륨은 분리됩니다. 이전 Compose의 `hanbis_pg_data_release`·`hanbis_pg_data`는 자동 삭제하거나 이관하지 않습니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 
 - [웹 화면](http://localhost:3000)
 - [API 서버](http://localhost:4000/api/hanbis)
