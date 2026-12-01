@@ -4,20 +4,15 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 
-async function main()
-{
+async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  try
-  {
+  try {
     await migrate(drizzle(pool), { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
-  }
-  finally
-  {
+  } finally {
     await pool.end();
   }
 }
-main().catch((error) =>
-{
+main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

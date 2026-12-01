@@ -11,6 +11,5 @@ import { validateConfiguration } from './config.js';
     validate: validateConfiguration,
   })],
 })
-export class ConfigurationModule
-{
+export class ConfigurationModule {
 }

@@ -8,8 +8,7 @@ export const configurationSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().min(1),
   R2_SECRET_ACCESS_KEY: z.string().min(1),
   R2_BUCKET: z.string().min(1),
-  CDN_BASE_URL: z.url().refine((value) =>
-  {
+  CDN_BASE_URL: z.url().refine((value) => {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.search && !url.hash && !url.username && !url.password;
   }),
@@ -18,7 +17,6 @@ export const configurationSchema = z.object({
 
 export type Configuration = z.infer<typeof configurationSchema>;
 
-export function validateConfiguration(values: Record<string, unknown>): Configuration
-{
+export function validateConfiguration(values: Record<string, unknown>): Configuration {
   return configurationSchema.parse(values);
 }

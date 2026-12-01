@@ -4,10 +4,8 @@ import { configurationSchema } from '../config.js';
 import { R2Storage } from './r2-storage.js';
 import { UploadService } from './upload.service.js';
 
-describe('사진 업로드 URL 발급', () =>
-{
-  it('네트워크 요청 없이 R2 PUT과 고정 CDN URL을 발급한다', async () =>
-  {
+describe('사진 업로드 URL 발급', () => {
+  it('네트워크 요청 없이 R2 PUT과 고정 CDN URL을 발급한다', async () => {
     const result = await new UploadService(new R2Storage(new ConfigService(configurationSchema.parse(process.env)))).presign({ contentType: 'image/jpeg', size: 1234 });
     const upload = new URL(result.uploadUrl);
     expect(upload.hostname).toBe('test-account.r2.cloudflarestorage.com');
@@ -20,8 +18,7 @@ describe('사진 업로드 URL 발급', () =>
     expect(upload.pathname.endsWith(new URL(result.cdnUrl).pathname)).toBe(true);
     expect(Date.parse(result.expiresAt)).toBeGreaterThan(Date.now());
   });
-  it('스토리지 서명 실패를 503 오류로 변환한다', async () =>
-  {
+  it('스토리지 서명 실패를 503 오류로 변환한다', async () => {
     const storage = new R2Storage(new ConfigService(configurationSchema.parse(process.env)));
     vi.spyOn(storage, 'presign').mockRejectedValueOnce(new Error('R2 장애'));
     await expect(new UploadService(storage).presign({ contentType: 'image/png', size: 100 })).rejects.toMatchObject({ status: 503 });

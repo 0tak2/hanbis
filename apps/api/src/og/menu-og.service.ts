@@ -9,8 +9,7 @@ import { R2Storage } from '../uploads/r2-storage.js';
 import { OG_HEIGHT, OG_TEMPLATE_VERSION, OG_WIDTH, OgRenderer, type OgInput } from './og-renderer.js';
 
 @Injectable()
-export class MenuOgService
-{
+export class MenuOgService {
   private readonly logger = new Logger(MenuOgService.name);
 
   private readonly pending = new Map<string, Promise<string>>();
@@ -22,42 +21,32 @@ export class MenuOgService
     private readonly images: MenuOgImageRepository,
     private readonly storage: R2Storage,
     private readonly renderer: OgRenderer,
-  )
-  {
+  ) {
   }
 
-  private hash(input: OgInput): string
-  {
+  private hash(input: OgInput): string {
     return createHash('sha256').update(JSON.stringify({ version: OG_TEMPLATE_VERSION, ...input })).digest('hex');
   }
 
-  private async snapshot(hanbiId: bigint, date: string)
-  {
+  private async snapshot(hanbiId: bigint, date: string) {
     const hanbi = await this.hanbis.findById(hanbiId, true);
     const menu = await this.menus.findByDate(hanbiId, date);
-    if (!hanbi || !menu)
-    {
+    if (!hanbi || !menu) {
       throw new NotFoundException('식단을 찾을 수 없습니다.');
     }
     const input = { name: hanbi.name, date, items: menu.items };
     return { input, menu, hash: this.hash(input) };
   }
 
-  private generate(hash: string, input: OgInput): Promise<string>
-  {
+  private generate(hash: string, input: OgInput): Promise<string> {
     const existing = this.pending.get(hash);
-    if (existing)
-    {
+    if (existing) {
       return existing;
     }
-    const promise = (async () =>
-    {
-      try
-      {
+    const promise = (async () => {
+      try {
         return await this.storage.putPng(`og/${hash}.png`, await this.renderer.render(input));
-      }
-      finally
-      {
+      } finally {
         this.pending.delete(hash);
       }
     })();
@@ -65,38 +54,29 @@ export class MenuOgService
     return promise;
   }
 
-  async get(hanbiId: bigint, date: string): Promise<MenuOgDto>
-  {
-    for (let attempt = 0; attempt < 3; attempt++)
-    {
+  async get(hanbiId: bigint, date: string): Promise<MenuOgDto> {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const snapshot = await this.database.withTransaction(() => this.snapshot(hanbiId, date));
       const cached = await this.images.findByMenuId(snapshot.menu.id);
-      if (cached?.contentHash === snapshot.hash)
-      {
+      if (cached?.contentHash === snapshot.hash) {
         return { imageUrl: cached.imageUrl, width: OG_WIDTH, height: OG_HEIGHT };
       }
       let url: string;
-      try
-      {
+      try {
         url = await this.generate(snapshot.hash, snapshot.input);
-      }
-      catch
-      {
+      } catch {
         this.logger.warn('식단 OG 생성에 실패했습니다. 다음 요청에서 재시도합니다.');
         return { imageUrl: null, width: OG_WIDTH, height: OG_HEIGHT };
       }
-      const published = await this.database.withTransaction(async () =>
-      {
+      const published = await this.database.withTransaction(async () => {
         const current = await this.snapshot(hanbiId, date);
-        if (current.hash !== snapshot.hash || current.menu.id !== snapshot.menu.id)
-        {
+        if (current.hash !== snapshot.hash || current.menu.id !== snapshot.menu.id) {
           return false;
         }
         await this.images.attach(current.menu.id, snapshot.hash, url);
         return true;
       });
-      if (published)
-      {
+      if (published) {
         return { imageUrl: url, width: OG_WIDTH, height: OG_HEIGHT };
       }
     }

@@ -8,6 +8,5 @@ import { HealthController } from './health.controller.js';
   providers: [HealthService],
   controllers: [HealthController],
 })
-export class HealthModule
-{
+export class HealthModule {
 }

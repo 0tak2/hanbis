@@ -8,25 +8,20 @@ export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 export const OG_TEMPLATE_VERSION = '2-pretendard';
 export interface OgInput { name: string; date: string; items: string[] }
-function escapeMarkup(value: string): string
-{
+function escapeMarkup(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 }
-function shorten(value: string, length: number): string
-{
+function shorten(value: string, length: number): string {
   const chars = Array.from(value);
   return chars.length > length ? `${chars.slice(0, length - 1).join('')}…` : value;
 }
 
 @Injectable()
-export class OgRenderer
-{
-  constructor(private readonly config: ConfigService<Configuration, true>)
-  {
+export class OgRenderer {
+  constructor(private readonly config: ConfigService<Configuration, true>) {
   }
 
-  async render(input: OgInput): Promise<Buffer>
-  {
+  async render(input: OgInput): Promise<Buffer> {
     const regularFont = resolve(import.meta.dirname, '../../assets/fonts/Pretendard-Regular.otf');
     const boldFont = resolve(import.meta.dirname, '../../assets/fonts/Pretendard-Bold.otf');
     const twoColumns = input.items.length > 6;

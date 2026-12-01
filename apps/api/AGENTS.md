@@ -45,7 +45,7 @@ When a task depends on how the app behaves in production - an error users hit, a
 - 클래스 의존성은 `@Injectable()`과 생성자 타입 메타데이터로 자동 주입한다. `@Inject()`는 별도 토큰이 필요한 경우에만 사용한다. 개발 실행도 메타데이터를 보존하는 TypeScript 컴파일을 사용한다.
 - 환경 설정은 Zod 검증을 거친 Nest `ConfigService`로 주입한다. import 시 `process.env`를 읽어 전역 설정 객체를 만들지 않는다.
 - API 날짜 필터는 라우트 경로 대신 `?date=YYYY-MM-DD` 쿼리 파라미터를 사용한다.
-- 메서드 사이에 빈 줄을 둔다. 제어문과 메서드 본문은 한 줄로 쓰지 않고 Allman 스타일로 중괄호를 개행한다. ESLint 규칙을 유지한다.
+- 메서드 사이에 빈 줄을 둔다. 여는 중괄호는 선언·제어문과 같은 줄에 두는 기본 JS(1TBS) 스타일을 사용한다. 본문과 닫는 중괄호는 별도 줄에 둔다. ESLint 규칙을 유지한다.
 - Nest CLI 기본 Vitest로 자원별 서비스 스펙을 작성하고, 컨트롤러는 Testcontainers PostgreSQL을 사용하는 HTTP e2e 테스트로 검증한다. 모든 테스트 케이스 이름은 한국어로 작성한다. e2e는 외부 DB를 초기화하지 않고 테스트 전용 컨테이너를 생성·종료한다.
 - Controller → Service → Repository 3티어 구조를 지킨다. 컨트롤러는 HTTP 처리와 Zod 검증만 담당한다.
 - DTO는 Zod 스키마를 단일 기준으로 정의한다. 타입은 `z.infer`로 얻으며 공유 contracts 인터페이스를 `extends`한다. `class-validator`는 금지한다.
@@ -63,7 +63,9 @@ When a task depends on how the app behaves in production - an error users hit, a
 ```ts
 return this.database.withTransaction(async () => {
   const hanbi = await this.hanbis.findById(hanbiId, true);
-  if (!hanbi) throw new NotFoundException();
+  if (!hanbi) {
+    throw new NotFoundException();
+  }
   return this.menus.upsert(hanbiId, date, input);
 });
 ```

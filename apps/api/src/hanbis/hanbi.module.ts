@@ -15,6 +15,5 @@ import { HanbiAdminController } from './hanbi-admin.controller.js';
   controllers: [HanbiController, HanbiAdminController],
   exports: [HanbiRepository, HanbiReadJoinRepository],
 })
-export class HanbiModule
-{
+export class HanbiModule {
 }

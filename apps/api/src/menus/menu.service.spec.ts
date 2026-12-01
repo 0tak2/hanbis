@@ -12,8 +12,7 @@ import { MenuService } from './menu.service.js';
 import { menuSchema } from './menu.dto.js';
 import { hanbiRow, menuRow, transactionMock } from '../../test/fixtures.js';
 
-describe('식단 서비스', () =>
-{
+describe('식단 서비스', () => {
   const database = transactionMock();
   const hanbis = { findById: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
   const menus = { upsert: vi.fn<(...args: unknown[]) => Promise<unknown>>(), findByDate: vi.fn<(...args: unknown[]) => Promise<unknown>>(), delete: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
@@ -24,8 +23,7 @@ describe('식단 서비스', () =>
   const today = { list: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
   let service: MenuService;
 
-  beforeEach(async () =>
-  {
+  beforeEach(async () => {
     vi.clearAllMocks();
     hanbis.findById.mockResolvedValue(hanbiRow);
     menus.findByDate.mockResolvedValue(menuRow);
@@ -40,15 +38,13 @@ describe('식단 서비스', () =>
     service = moduleRef.get(MenuService);
   });
 
-  it('부모 한뷔가 없으면 식단 저장을 거부한다', async () =>
-  {
+  it('부모 한뷔가 없으면 식단 저장을 거부한다', async () => {
     hanbis.findById.mockResolvedValue(undefined);
     await expect(service.put(1n, menuRow.mealDate, menuSchema.parse({ items: ['밥'], sourceUrl: menuRow.sourceUrl }))).rejects.toThrow();
     expect(menus.upsert).not.toHaveBeenCalled();
   });
 
-  it('식단과 순서 있는 자식 항목을 저장하고 OG를 무효화한다', async () =>
-  {
+  it('식단과 순서 있는 자식 항목을 저장하고 OG를 무효화한다', async () => {
     const input = menuSchema.parse({ items: ['밥', '국'], sourceUrl: menuRow.sourceUrl });
     expect((await service.put(1n, menuRow.mealDate, input)).items).toEqual(['밥', '국']);
     expect(hanbis.findById).toHaveBeenCalledWith(1n, true);
@@ -57,16 +53,14 @@ describe('식단 서비스', () =>
     expect(images.deleteForMenus).toHaveBeenCalledWith([2n]);
   });
 
-  it('자식 저장 실패를 삼키지 않고 트랜잭션으로 전파한다', async () =>
-  {
+  it('자식 저장 실패를 삼키지 않고 트랜잭션으로 전파한다', async () => {
     photos.replace.mockRejectedValueOnce(new Error('사진 저장 실패'));
     await expect(service.put(1n, menuRow.mealDate, menuSchema.parse({ items: ['밥'], sourceUrl: menuRow.sourceUrl }))).rejects.toThrow('사진 저장 실패');
     expect(database.withTransaction).toHaveBeenCalledTimes(1);
     expect(images.deleteForMenus).not.toHaveBeenCalled();
   });
 
-  it('식단 삭제 시 모든 자식을 함께 정리한다', async () =>
-  {
+  it('식단 삭제 시 모든 자식을 함께 정리한다', async () => {
     await service.delete(1n, menuRow.mealDate);
     expect(items.delete).toHaveBeenCalledWith(2n);
     expect(photos.delete).toHaveBeenCalledWith(2n);
@@ -74,16 +68,14 @@ describe('식단 서비스', () =>
     expect(menus.delete).toHaveBeenCalledWith(1n, menuRow.mealDate);
   });
 
-  it('이력의 다음 날짜를 커서로 반환한다', async () =>
-  {
+  it('이력의 다음 날짜를 커서로 반환한다', async () => {
     read.history.mockResolvedValue([menuRow, { ...menuRow, mealDate: '2026-11-28' }]);
     const result = await service.history(1n, 1);
     expect(result.items).toHaveLength(1);
     expect(Buffer.from(result.nextCursor!, 'base64url').toString()).toBe(menuRow.mealDate);
   });
 
-  it('오늘 식단이 없는 매장도 응답에 포함한다', async () =>
-  {
+  it('오늘 식단이 없는 매장도 응답에 포함한다', async () => {
     today.list.mockResolvedValue([{ hanbi: hanbiRow, menu: null }]);
     expect((await service.today(menuRow.mealDate)).hanbis[0].menu).toBeNull();
   });

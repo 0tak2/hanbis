@@ -11,6 +11,5 @@ import { TodayMenuJoinRepository } from './today-menu.join-repository.js';
   providers: [DailyMenuRepository, DailyMenuItemRepository, DailyMenuPhotoRepository, MenuReadJoinRepository, TodayMenuJoinRepository],
   exports: [DailyMenuRepository, DailyMenuItemRepository, DailyMenuPhotoRepository, MenuReadJoinRepository, TodayMenuJoinRepository],
 })
-export class MenuPersistenceModule
-{
+export class MenuPersistenceModule {
 }

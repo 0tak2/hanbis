@@ -135,7 +135,7 @@ OG는 음식 사진을 합성하지 않습니다. 긴 메뉴 목록은 요약하
 
 ## 프레임워크 기본 구성
 
-API는 Nest CLI 12.0.15의 기본 ESM·Vitest·Oxlint 템플릿으로 생성했습니다. 생성된 TypeScript·Nest CLI 설정을 유지하고, `ConfigService`, Drizzle, Zod, R2, PNG 렌더링 의존성을 pnpm으로 추가했습니다. Oxlint의 기본 타입 검사에 메서드 간 빈 줄·Allman 중괄호 스타일 검사를 추가했습니다. `pnpm --filter @hanbis/api start:dev`와 `pnpm --filter @hanbis/api build`는 Nest CLI를 직접 사용합니다.
+API는 Nest CLI 12.0.15의 기본 ESM·Vitest·Oxlint 템플릿으로 생성했습니다. 생성된 TypeScript·Nest CLI 설정을 유지하고, `ConfigService`, Drizzle, Zod, R2, PNG 렌더링 의존성을 pnpm으로 추가했습니다. Oxlint의 기본 타입 검사에 메서드 간 빈 줄·기본 JS 중괄호 스타일(여는 중괄호는 같은 줄) 검사를 추가했습니다. `pnpm --filter @hanbis/api start:dev`와 `pnpm --filter @hanbis/api build`는 Nest CLI를 직접 사용합니다.
 
 웹은 create-next-app 16.4.6의 App Router·TypeScript·ESLint 템플릿에서 시작해 Astryx 화면을 이관했습니다. 생성된 Cache Components·Partial Prefetching 설정을 유지하며, 요청별 식단 데이터는 `connection()` 이후 조회합니다. 테스트는 새 Vitest 설정에 맞춰 이관했고 unit spec은 소스 옆, PostgreSQL HTTP e2e는 `apps/api/test`에 있습니다. 백업 앱은 로컬의 `apps/api-backup`, `apps/web-backup`에 보존하며 workspace·Git·Docker 대상에서 제외합니다.
 

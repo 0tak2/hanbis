@@ -9,6 +9,5 @@ import { HealthModule } from './health/health.module.js';
 @Module({
   imports: [ConfigurationModule, HanbiModule, MenuModule, OgModule, UploadModule, HealthModule],
 })
-export class AppModule
-{
+export class AppModule {
 }

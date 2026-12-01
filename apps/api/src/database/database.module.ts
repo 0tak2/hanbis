@@ -5,6 +5,5 @@ import { DrizzleDbProvider } from './drizzle-db.provider.js';
   providers: [DrizzleDbProvider],
   exports: [DrizzleDbProvider],
 })
-export class DatabaseModule
-{
+export class DatabaseModule {
 }

@@ -8,6 +8,5 @@ import { UploadAdminController } from './upload-admin.controller.js';
   controllers: [UploadAdminController],
   exports: [R2Storage],
 })
-export class UploadModule
-{
+export class UploadModule {
 }

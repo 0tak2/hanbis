@@ -8,7 +8,7 @@ export default tseslint.config(
       'api-style/multiline-empty-block': 'error',
       'no-trailing-spaces': 'error',
       'lines-between-class-members': ['error', 'always'],
-      'brace-style': ['error', 'allman', { allowSingleLine: false }],
+      'brace-style': ['error', '1tbs', { allowSingleLine: false }],
       'curly': ['error', 'all'],
       'max-statements-per-line': ['error', { max: 1 }],
       'indent': ['error', 2, { SwitchCase: 1 }],

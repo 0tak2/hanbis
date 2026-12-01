@@ -1,7 +1,7 @@
 const plugin = {
   rules: {
     'multiline-empty-block': {
-      meta: { type: 'layout', fixable: 'whitespace', schema: [], messages: { multiline: '빈 본문도 중괄호를 개행하세요.' } },
+      meta: { type: 'layout', fixable: 'whitespace', schema: [], messages: { multiline: '빈 본문의 닫는 중괄호도 별도 줄에 두세요.' } },
       create(context) {
         return {
           'BlockStatement, ClassBody'(node) {

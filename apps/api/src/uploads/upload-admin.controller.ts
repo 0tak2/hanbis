@@ -6,16 +6,13 @@ import { UploadService } from './upload.service.js';
 
 @Controller('api/admin/uploads')
 @UseGuards(AdminApiKeyGuard)
-export class UploadAdminController
-{
-  constructor(private readonly uploads: UploadService)
-  {
+export class UploadAdminController {
+  constructor(private readonly uploads: UploadService) {
   }
 
   @Post('presign')
   @HttpCode(200)
-  presign(@Body() body: unknown)
-  {
+  presign(@Body() body: unknown) {
     return this.uploads.presign(validate(presignSchema, body));
   }
 }

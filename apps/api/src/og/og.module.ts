@@ -13,6 +13,5 @@ import { OgController } from './og.controller.js';
   providers: [MenuOgService, OgRenderer],
   controllers: [OgController],
 })
-export class OgModule
-{
+export class OgModule {
 }

@@ -9,11 +9,9 @@ export const menuSchema = z.object({
   photoUrls: z.array(httpUrlSchema).max(20).default([]),
 }).strict();
 
-export function createMenuSchema(cdnBaseUrl: string)
-{
+export function createMenuSchema(cdnBaseUrl: string) {
   const cdn = new URL(`${cdnBaseUrl.replace(/\/$/, '')}/`);
-  return menuSchema.extend({ photoUrls: z.array(httpUrlSchema.refine((value) =>
-  {
+  return menuSchema.extend({ photoUrls: z.array(httpUrlSchema.refine((value) => {
     const url = new URL(value);
     return url.origin === cdn.origin && url.pathname.startsWith(`${cdn.pathname}food-photos/`) && !url.search && !url.hash;
   })).max(20).default([]) });

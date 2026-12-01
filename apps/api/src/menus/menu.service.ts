@@ -11,16 +11,14 @@ import { DailyMenuRepository } from './daily-menu.repository.js';
 import { TodayMenuJoinRepository } from './today-menu.join-repository.js';
 import type { DailyMenuDto, MenuInputDto, MenuPageDto } from './menu.dto.js';
 
-export function serializeMenu(row: MenuReadRow): DailyMenuDto
-{
+export function serializeMenu(row: MenuReadRow): DailyMenuDto {
   return { id: row.id.toString(), hanbiId: row.hanbiId.toString(), mealDate: row.mealDate,
     items: row.items, sourceUrl: row.sourceUrl, publishedAt: row.publishedAt?.toISOString() ?? null,
     photoUrls: row.photoUrls, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ogImageUrl: row.ogImageUrl };
 }
 
 @Injectable()
-export class MenuService
-{
+export class MenuService {
   constructor(
     private readonly database: DrizzleDbProvider,
     private readonly hanbis: HanbiRepository,
@@ -30,31 +28,25 @@ export class MenuService
     private readonly photos: DailyMenuPhotoRepository,
     private readonly images: MenuOgImageRepository,
     private readonly todayMenus: TodayMenuJoinRepository,
-  )
-  {
+  ) {
   }
 
-  async today(date: string): Promise<TodayResponseDto>
-  {
+  async today(date: string): Promise<TodayResponseDto> {
     return { date, hanbis: (await this.todayMenus.list(date, false)).map(({ hanbi, menu }) => ({
       ...serializeHanbi(hanbi), menu: menu ? serializeMenu(menu) : null,
     })) };
   }
 
-  async get(hanbiId: bigint, date: string): Promise<DailyMenuDto>
-  {
+  async get(hanbiId: bigint, date: string): Promise<DailyMenuDto> {
     const menu = await this.read.findByDate(hanbiId, date);
-    if (!menu)
-    {
+    if (!menu) {
       throw new NotFoundException('식단을 찾을 수 없습니다.');
     }
     return serializeMenu(menu);
   }
 
-  async history(hanbiId: bigint, limit: number, before?: string): Promise<MenuPageDto>
-  {
-    if (!await this.hanbis.findById(hanbiId))
-    {
+  async history(hanbiId: bigint, limit: number, before?: string): Promise<MenuPageDto> {
+    if (!await this.hanbis.findById(hanbiId)) {
       throw new NotFoundException('한뷔를 찾을 수 없습니다.');
     }
     const rows = await this.read.history(hanbiId, limit + 1, before);
@@ -63,13 +55,10 @@ export class MenuService
       ? Buffer.from(items.at(-1)!.mealDate).toString('base64url') : null };
   }
 
-  async put(hanbiId: bigint, date: string, input: MenuInputDto): Promise<DailyMenuDto>
-  {
-    return this.database.withTransaction(async () =>
-    {
+  async put(hanbiId: bigint, date: string, input: MenuInputDto): Promise<DailyMenuDto> {
+    return this.database.withTransaction(async () => {
       // The parent row lock serializes writes, closure changes and OG publication.
-      if (!await this.hanbis.findById(hanbiId, true))
-      {
+      if (!await this.hanbis.findById(hanbiId, true)) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
       const row = await this.menus.upsert(hanbiId, date, input);
@@ -80,17 +69,13 @@ export class MenuService
     });
   }
 
-  async delete(hanbiId: bigint, date: string): Promise<void>
-  {
-    await this.database.withTransaction(async () =>
-    {
-      if (!await this.hanbis.findById(hanbiId, true))
-      {
+  async delete(hanbiId: bigint, date: string): Promise<void> {
+    await this.database.withTransaction(async () => {
+      if (!await this.hanbis.findById(hanbiId, true)) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
       const menu = await this.menus.findByDate(hanbiId, date);
-      if (!menu)
-      {
+      if (!menu) {
         throw new NotFoundException('식단을 찾을 수 없습니다.');
       }
       await this.items.delete(menu.id);

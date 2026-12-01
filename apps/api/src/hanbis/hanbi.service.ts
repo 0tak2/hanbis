@@ -8,8 +8,7 @@ import { coordinatesSchema, type CreateHanbiDto, type HanbiDto, type PatchHanbiD
 import { HanbiRepository } from './hanbi.repository.js';
 import { DailyMenuRepository } from '../menus/daily-menu.repository.js';
 
-export function serializeHanbi(row: HanbiReadRow): HanbiDto
-{
+export function serializeHanbi(row: HanbiReadRow): HanbiDto {
   return {
     id: row.id.toString(), name: row.name, address: row.address, latitude: row.latitude,
     longitude: row.longitude, businessDays: row.businessDays, businessHours: row.businessHours, isClosed: row.isClosed,
@@ -17,8 +16,7 @@ export function serializeHanbi(row: HanbiReadRow): HanbiDto
 }
 
 @Injectable()
-export class HanbiService
-{
+export class HanbiService {
   constructor(
     private readonly database: DrizzleDbProvider,
     private readonly hanbis: HanbiRepository,
@@ -26,29 +24,23 @@ export class HanbiService
     private readonly days: HanbiBusinessDayRepository,
     private readonly images: MenuOgImageRepository,
     private readonly menus: DailyMenuRepository,
-  )
-  {
+  ) {
   }
 
-  async list(): Promise<HanbiDto[]>
-  {
+  async list(): Promise<HanbiDto[]> {
     return (await this.read.list()).map(serializeHanbi);
   }
 
-  async get(id: bigint): Promise<HanbiDto>
-  {
+  async get(id: bigint): Promise<HanbiDto> {
     const row = await this.read.findById(id);
-    if (!row)
-    {
+    if (!row) {
       throw new NotFoundException('한뷔를 찾을 수 없습니다.');
     }
     return serializeHanbi(row);
   }
 
-  async create(input: CreateHanbiDto): Promise<HanbiDto>
-  {
-    return this.database.withTransaction(async () =>
-    {
+  async create(input: CreateHanbiDto): Promise<HanbiDto> {
+    return this.database.withTransaction(async () => {
       const validated = validate(coordinatesSchema, input);
       const row = await this.hanbis.create(validated);
       await this.days.replace(row.id, validated.businessDays ?? []);
@@ -56,26 +48,21 @@ export class HanbiService
     });
   }
 
-  async update(id: bigint, input: PatchHanbiDto): Promise<HanbiDto>
-  {
-    return this.database.withTransaction(async () =>
-    {
+  async update(id: bigint, input: PatchHanbiDto): Promise<HanbiDto> {
+    return this.database.withTransaction(async () => {
       const locked = await this.hanbis.findById(id, true);
       const current = locked && await this.read.findById(id);
-      if (!current)
-      {
+      if (!current) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
       validate(coordinatesSchema, { name: current.name, address: current.address, latitude: current.latitude,
         longitude: current.longitude, businessDays: current.businessDays, businessHours: current.businessHours,
         isClosed: current.isClosed, ...input });
       await this.hanbis.update(id, input);
-      if (input.businessDays !== undefined)
-      {
+      if (input.businessDays !== undefined) {
         await this.days.replace(id, input.businessDays ?? []);
       }
-      if (input.name !== undefined && input.name !== current.name)
-      {
+      if (input.name !== undefined && input.name !== current.name) {
         await this.images.deleteForMenus((await this.menus.listIds(id)).map((menu) => menu.id));
       }
       return this.get(id);

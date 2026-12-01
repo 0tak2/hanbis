@@ -13,6 +13,5 @@ import { TodayMenuController } from './today-menu.controller.js';
   providers: [MenuService],
   controllers: [MenuController, MenuAdminController, TodayMenuController],
 })
-export class MenuModule
-{
+export class MenuModule {
 }

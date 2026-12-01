@@ -5,20 +5,16 @@ import { hanbiProjection } from '../database/read-projections.js';
 import { hanbis } from '../database/schema.js';
 
 @Injectable()
-export class HanbiReadJoinRepository
-{
-  constructor(private readonly database: DrizzleDbProvider)
-  {
+export class HanbiReadJoinRepository {
+  constructor(private readonly database: DrizzleDbProvider) {
   }
 
-  async findById(id: bigint)
-  {
+  async findById(id: bigint) {
     const [row] = await this.database.db.select(hanbiProjection).from(hanbis).where(eq(hanbis.id, id));
     return row;
   }
 
-  list()
-  {
+  list() {
     return this.database.db.select(hanbiProjection).from(hanbis).orderBy(hanbis.name, hanbis.id);
   }
 }

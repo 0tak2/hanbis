@@ -7,6 +7,5 @@ import { MenuOgImageRepository } from './menu-og-image.repository.js';
   providers: [MenuOgImageRepository],
   exports: [MenuOgImageRepository],
 })
-export class OgPersistenceModule
-{
+export class OgPersistenceModule {
 }
