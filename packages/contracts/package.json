@@ -2,6 +2,18 @@
   "name": "@hanbis/contracts",
   "version": "0.0.0",
   "private": true,
-  "types": "src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit" }
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "exports": {
+    "./hanbi": {
+      "types": "./src/hanbi.ts"
+    },
+    "./menu": {
+      "types": "./src/menu.ts"
+    },
+    "./upload": {
+      "types": "./src/upload.ts"
+    }
+  }
 }

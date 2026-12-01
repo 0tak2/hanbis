@@ -9,7 +9,7 @@
     "dev": "pnpm --parallel --filter @hanbis/web --filter @hanbis/api dev",
     "build": "pnpm --filter @hanbis/api build && pnpm --filter @hanbis/web build",
     "typecheck": "pnpm -r --if-present typecheck",
-    "lint": "pnpm --filter @hanbis/api lint",
+    "lint": "pnpm --filter @hanbis/api lint && python3 scripts/check_architecture.py",
     "test": "pnpm --filter @hanbis/api test",
     "test:integration": "pnpm --filter @hanbis/api test:e2e",
     "db:generate": "pnpm --filter @hanbis/api db:generate",
