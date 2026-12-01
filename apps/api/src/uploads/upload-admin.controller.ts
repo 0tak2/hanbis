@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { validate } from '../common/validation.js';
-import { AdminApiKeyGuard } from '../admin/admin-api-key.guard.js';
+import { AdminApiKeyGuard } from '../auth/admin-api-key.guard.js';
 import { presignSchema } from './upload.dto.js';
 import { UploadService } from './upload.service.js';
 
