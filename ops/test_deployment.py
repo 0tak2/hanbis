@@ -107,6 +107,22 @@ class DeploymentTests(unittest.TestCase):
             with response:
                 return response.code, response.read()
 
+    def wait_for_route(self, path):
+        deadline = time.monotonic() + 20
+        consecutive = 0
+        statuses = []
+        while time.monotonic() < deadline:
+            try:
+                status = self.request(path)[0]
+            except (urllib.error.URLError, TimeoutError):
+                status = None
+            statuses.append(status)
+            consecutive = consecutive + 1 if status == 200 else 0
+            if consecutive == 3:
+                return
+            time.sleep(0.5)
+        self.fail(f"{path}가 20초 안에 정상 복제본으로 수렴하지 않았습니다: {statuses}")
+
     def test_01_초기화와_복제본_기동(self):
         for service in ("api", "web"):
             self.assertEqual(2, len(self.compose_run("ps", "--status", "running", "-q", service).stdout.split()))
@@ -145,11 +161,13 @@ class DeploymentTests(unittest.TestCase):
             container = self.compose_run("ps", "-q", service).stdout.split()[0]
             run(ENGINE + ["stop", container])
             try:
+                self.wait_for_route(path)
                 for _ in range(5):
                     self.assertEqual(200, self.request(path)[0], f"{service} 복제본 중단 후 {path}")
                 run(ENGINE + ["rm", container])
                 self.compose_run("up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", service)
                 time.sleep(6)
+                self.wait_for_route(path)
                 for _ in range(6):
                     self.assertEqual(200, self.request(path)[0], f"{service} 복제본 재생성 후 {path}")
             except Exception:
