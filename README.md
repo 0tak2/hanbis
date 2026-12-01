@@ -107,7 +107,7 @@ jq -r .cdnUrl /tmp/upload.json
 
 ### 식단
 
-로컬 후보 추출과 설치 방법은 [scripts README](scripts/README.md)를 참고하세요. 운영자가 최종 메뉴 이름과 식단 날짜를 확정합니다.
+로컬 후보 추출과 설치 방법은 [운영 도구 안내](ops/README.md)를 참고하세요. 운영자가 최종 메뉴 이름과 식단 날짜를 확정합니다.
 
 ```sh
 curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29" \
