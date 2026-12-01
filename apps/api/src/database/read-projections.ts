@@ -1,12 +1,11 @@
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { dailyMenus, dailyMenuItems, dailyMenuPhotos, hanbis, hanbiBusinessDays, menuOgImages } from './schema.js';
 
-// Keep outer references explicitly qualified: Drizzle removes Column qualifiers in
-// single-table SELECT projections, which would bind `id` to the child table.
+// 단일 테이블 조회에서 Drizzle이 컬럼 접두사를 제거하므로 외부 참조는 식별자로 명시한다.
 const hanbiId = sql`${sql.identifier(getTableName(hanbis))}.${sql.identifier(hanbis.id.name)}`;
 const menuId = sql`${sql.identifier(getTableName(dailyMenus))}.${sql.identifier(dailyMenus.id.name)}`;
 
-// Arrays are API read projections; persisted values remain normalized child rows.
+// 배열은 조회 결과에서만 조립하고 저장은 정규화된 자식 테이블에 한다.
 export const hanbiProjection = {
   ...getTableColumns(hanbis),
   businessDays: sql<number[] | null>`CASE WHEN ${hanbis.businessDaysKnown} THEN ARRAY(

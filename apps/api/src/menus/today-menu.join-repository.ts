@@ -4,7 +4,6 @@ import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import { hanbiProjection, menuProjection } from '../database/read-projections.js';
 import { dailyMenus, hanbis } from '../database/schema.js';
 
-// Read-only join for the home page; business rules live in MenuService.
 @Injectable()
 export class TodayMenuJoinRepository {
   constructor(private readonly database: DrizzleDbProvider) {

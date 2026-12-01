@@ -10,7 +10,6 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Brand } from './shared';
 import { formatDate } from '../lib/date';
 
-// Astryx library template frame: aligned regions, gap 6, responsive card grid.
 export function MenuLibrary({ data }: { data: TodayResponseDto }) {
   return <Layout height="auto" contentWidth={960}
     header={<LayoutHeader hasDivider padding={6}><Brand /></LayoutHeader>}

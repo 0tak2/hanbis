@@ -1,5 +1,4 @@
 
-// Resolve the upstream at runtime, matching server-rendered page requests.
 export async function GET(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path = [] } = await params;
   const suffix = path.length ? `/${path.map(encodeURIComponent).join('/')}` : '';

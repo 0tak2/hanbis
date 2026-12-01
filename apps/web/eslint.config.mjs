@@ -8,11 +8,9 @@ const eslintConfig = defineConfig([
   { files: ['src/dto/*.ts'], rules: {
     '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'with-single-extends' }],
   } },
-  // Food photos are direct CDN URLs managed by the operator.
+  // 음식 사진은 운영자가 관리하는 CDN 주소를 직접 표시한다.
   { rules: { '@next/next/no-img-element': 'off' } },
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",

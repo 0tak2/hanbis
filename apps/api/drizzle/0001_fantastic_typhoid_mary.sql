@@ -30,7 +30,7 @@ CREATE UNIQUE INDEX "daily_menu_items_menu_position_unique" ON "daily_menu_items
 CREATE UNIQUE INDEX "daily_menu_photos_menu_position_unique" ON "daily_menu_photos" USING btree ("menu_id","position");--> statement-breakpoint
 CREATE UNIQUE INDEX "hanbi_business_days_hanbi_day_unique" ON "hanbi_business_days" USING btree ("hanbi_id","day");--> statement-breakpoint
 CREATE UNIQUE INDEX "menu_og_images_menu_unique" ON "menu_og_images" USING btree ("menu_id");--> statement-breakpoint
--- Preserve child order, nullable business-day semantics, and valid OG cache entries.
+-- 자식 순서, 영업일 미확인 상태와 유효한 OG 캐시를 보존한다.
 INSERT INTO daily_menu_items (menu_id, position, name)
 SELECT menu.id, (item.ordinality - 1)::integer, item.name
 FROM daily_menus AS menu CROSS JOIN LATERAL unnest(menu.items) WITH ORDINALITY AS item(name, ordinality);

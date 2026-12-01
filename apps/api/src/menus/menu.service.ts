@@ -57,7 +57,7 @@ export class MenuService {
 
   async put(hanbiId: bigint, date: string, input: MenuInputDto): Promise<DailyMenuDto> {
     return this.database.withTransaction(async () => {
-      // The parent row lock serializes writes, closure changes and OG publication.
+      // 부모 행 잠금으로 식단 수정·폐업 처리·OG 게시의 동시 실행을 직렬화한다.
       if (!await this.hanbis.findById(hanbiId, true)) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }

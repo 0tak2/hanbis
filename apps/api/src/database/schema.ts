@@ -13,7 +13,7 @@ export const hanbis = pgTable('hanbis', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-// References are deliberately application-managed; never add DB foreign keys.
+// 참조 정합성은 서비스에서 관리하며 DB 외래 키는 사용하지 않는다.
 export const dailyMenus = pgTable('daily_menus', {
   id: bigserial('id', { mode: 'bigint' }).primaryKey(),
   hanbiId: bigint('hanbi_id', { mode: 'bigint' }).notNull(),

@@ -5,7 +5,7 @@ export interface HanbiInput {
   address: string | null;
   latitude: number | null;
   longitude: number | null;
-  /** 0 = Sunday, 6 = Saturday; null = unknown. */
+  /** 일요일은 0, 토요일은 6이며 null은 미확인 상태다. */
   businessDays: number[] | null;
   businessHours: string | null;
   isClosed: boolean;

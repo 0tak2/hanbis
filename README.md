@@ -9,9 +9,10 @@
 | `apps/api` | NestJS, Zod DTO, Drizzle/PostgreSQL, 관리자 API, R2, 식단 OG 생성 |
 | `apps/web` | Next.js App Router, React, Astryx, 서버 메타데이터 |
 | `packages/contracts` | 도메인별 공유 인터페이스. `@hanbis/contracts/hanbi`, `/menu`, `/upload`로 직접 import |
-| `scripts` | 운영자 PC용 PaddleOCR 메뉴 후보 추출, 구조 검사 |
+| `ops` | 운영자 PC용 메뉴 후보 추출 도구·의존성·테스트 |
+| `scripts` | 구조 검사와 린트 규칙 |
 
-API는 Controller → Service → Repository 구조입니다. 일반 레포지토리는 테이블 하나를 담당하고 조인은 전용 레포지토리로 분리합니다. 서비스가 업무 규칙과 ALS 트랜잭션을 담당합니다. 중첩 트랜잭션은 기존 트랜잭션에 합류하며 내부 실패를 catch해도 전체 커밋을 거부합니다. 상세 규칙은 [API AGENTS.md](apps/api/AGENTS.md)에 있습니다.
+API는 컨트롤러 → 서비스 → 레포지토리 구조입니다. 일반 레포지토리는 테이블 하나를 담당하고 조인은 전용 레포지토리로 분리합니다. 서비스가 업무 규칙과 ALS 트랜잭션을 담당합니다. 중첩 트랜잭션은 기존 트랜잭션에 합류하며 내부 실패를 catch해도 전체 커밋을 거부합니다. 상세 규칙은 [API 개발 규칙](apps/api/AGENTS.md)에 있습니다.
 
 모든 PK·관계 ID는 DB에서 bigint, API에서는 10진수 문자열입니다. **DB 외래 키 제약은 없으며 참조 정합성은 서비스에서 관리합니다.** 식단은 매장·날짜당 한 건이며 재등록하면 ID를 유지하면서 메뉴와 음식 사진 전체를 교체합니다. 날짜는 한국 날짜 `YYYY-MM-DD`이고 운영자가 확정합니다.
 
@@ -40,7 +41,7 @@ pnpm dev
 
 시드는 ID `1` 밥플러스 서울숲점, ID `2` 그린한식뷔페를 추가하며 기존 ID의 매장 정보는 덮어쓰지 않습니다. 새 매장은 관리자 API로 등록합니다. 마이그레이션 생성은 개발 시 `pnpm db:generate`, 적용은 `pnpm db:migrate`입니다.
 
-### Compose
+### 컨테이너 실행
 
 ```sh
 docker compose up --build -d
@@ -49,11 +50,11 @@ docker compose logs -f api
 
 Podman 환경에서는 `podman compose`를 사용할 수 있습니다. API 시작 시 마이그레이션과 멱등 시드를 실행합니다. API·web에는 파일 저장 볼륨이 없고 PostgreSQL만 영속 볼륨을 사용합니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 
-- 웹: http://localhost:3000
-- API: http://localhost:4000/api/hanbis
-- 상태: http://localhost:4000/health
+- [웹 화면](http://localhost:3000)
+- [API 서버](http://localhost:4000/api/hanbis)
+- [상태 점검](http://localhost:4000/health)
 
-`SITE_URL`은 외부에 공개할 웹 origin으로 설정합니다. native 개발 시 web 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경변수를 export하거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
+`SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
 
 OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.3.9 Regular/Bold를 사용합니다. 별도 시스템 폰트 설치 없이 macOS와 Linux에서 같은 폰트로 렌더링하며, PNG는 메모리에서만 생성합니다. 폰트 라이선스는 같은 디렉터리에 포함됩니다.
 
@@ -61,10 +62,10 @@ OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.
 
 1. 버킷을 만들고 해당 버킷의 객체 읽기·쓰기 권한을 가진 API 자격증명을 준비합니다.
 2. `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`을 API 환경에 설정합니다.
-3. 버킷에 공개 custom domain을 연결하고 `CDN_BASE_URL=https://cdn.your-domain.example`로 설정합니다. 운영에서는 `r2.dev` 대신 custom domain을 사용합니다.
+3. 버킷에 공개 도메인을 연결하고 `CDN_BASE_URL=https://cdn.your-domain.example`로 설정합니다. 운영에서는 `r2.dev` 대신 공개 도메인을 사용합니다.
 4. 필요하면 CDN 캐시 규칙을 적용합니다. OG는 입력 해시별 경로와 immutable 캐시 헤더를 사용합니다.
 
-presigned PUT은 R2 S3 API 도메인, 공개 이미지는 CDN 도메인을 사용합니다. 브라우저로 직접 업로드한다면 R2 CORS에 실제 도구 origin, `PUT`, `Content-Type`을 허용하세요. curl 업로드에는 CORS 설정이 필요하지 않습니다. 참고: [R2 presigned URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [공개 버킷과 custom domain](https://developers.cloudflare.com/r2/buckets/public-buckets/).
+사전 서명된 PUT 요청은 R2 S3 API 도메인, 공개 이미지는 CDN 도메인을 사용합니다. 브라우저로 직접 업로드한다면 R2 CORS에 실제 도구의 출처 주소, `PUT`, `Content-Type`을 허용하세요. curl 업로드에는 CORS 설정이 필요하지 않습니다. 참고: [R2 사전 서명 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [공개 버킷과 도메인](https://developers.cloudflare.com/r2/buckets/public-buckets/).
 
 ## 운영자 등록
 
@@ -83,7 +84,7 @@ curl --fail-with-body "$API_URL/api/admin/hanbis" \
 
 폐업 매장은 홈에서 제외하고 기존 매장 상세·일자별 식단은 폐업 표시와 함께 유지합니다. 공개 매장 삭제 API는 제공하지 않습니다.
 
-### 음식 사진: presign → 직접 업로드 → URL 포함 등록
+### 음식 사진 등록
 
 식단표가 아닌 **음식 실물 사진**에만 사용합니다. 지원 형식은 JPEG·PNG·WebP, 최대 크기는 20 MiB입니다.
 
@@ -137,7 +138,7 @@ OG는 음식 사진을 합성하지 않습니다. 긴 메뉴 목록은 요약하
 
 API는 Nest CLI 12.0.15의 기본 ESM·Vitest·Oxlint 템플릿으로 생성했습니다. 생성된 TypeScript·Nest CLI 설정을 유지하고, `ConfigService`, Drizzle, Zod, R2, PNG 렌더링 의존성을 pnpm으로 추가했습니다. Oxlint의 기본 타입 검사에 메서드 간 빈 줄·기본 JS 중괄호 스타일(여는 중괄호는 같은 줄) 검사를 추가했습니다. `pnpm --filter @hanbis/api start:dev`와 `pnpm --filter @hanbis/api build`는 Nest CLI를 직접 사용합니다.
 
-웹은 create-next-app 16.4.6의 App Router·TypeScript·ESLint 템플릿에서 시작해 Astryx 화면을 이관했습니다. 생성된 Cache Components·Partial Prefetching 설정을 유지하며, 요청별 식단 데이터는 `connection()` 이후 조회합니다. 테스트는 새 Vitest 설정에 맞춰 이관했고 unit spec은 소스 옆, PostgreSQL HTTP e2e는 `apps/api/test`에 있습니다. 백업 앱은 로컬의 `apps/api-backup`, `apps/web-backup`에 보존하며 workspace·Git·Docker 대상에서 제외합니다.
+웹은 create-next-app 16.4.6의 App Router·TypeScript·ESLint 템플릿에서 시작해 Astryx 화면을 이관했습니다. 생성된 Cache Components·Partial Prefetching 설정을 유지하며, 요청별 식단 데이터는 `connection()` 이후 조회합니다. 단위 테스트는 소스 옆, PostgreSQL HTTP e2e는 `apps/api/test`에 있습니다. 백업 앱은 로컬의 `apps/api-backup`, `apps/web-backup`에 보존하며 워크스페이스·Git·Docker 대상에서 제외합니다.
 
 ## 검증
 
@@ -157,7 +158,7 @@ Nest CLI 기본 Vitest로 서비스 스펙을 실행하고, HTTP e2e 테스트�
 pnpm test:integration
 ```
 
-일반 테스트는 외부 서비스에 접속하지 않습니다. `pnpm test:web`은 빌드 후 실행하며 로컬 API fixture와 Playwright Chromium으로 모바일·데스크톱, 더 보기, 최초 HTML의 OG를 검증합니다. Chromium이 없으면 `pnpm exec playwright install chromium`으로 설치합니다. PostgreSQL 통합 테스트는 실제 트랜잭션·관리자 HTTP API·참조 검증·페이지네이션·OG 변경 경쟁을 확인하며 R2 저장만 가짜 어댑터로 대체합니다. 실제 R2에는 설정 후 음식 사진 presign PUT과 일자별 페이지의 PNG CDN 조회를 별도로 확인하세요.
+일반 테스트는 외부 서비스에 접속하지 않습니다. `pnpm test:web`은 빌드 후 실행하며 로컬 API 대역와 Playwright Chromium으로 모바일·데스크톱, 더 보기, 최초 HTML의 OG를 검증합니다. Chromium이 없으면 `pnpm exec playwright install chromium`으로 설치합니다. PostgreSQL 통합 테스트는 실제 트랜잭션·관리자 HTTP API·참조 검증·페이지네이션·OG 변경 경쟁을 확인하며 R2 저장만 가짜 어댑터로 대체합니다. 실제 R2에는 설정 후 음식 사진 사전 서명 PUT과 일자별 페이지의 PNG CDN 조회를 별도로 확인하세요.
 
 ## 브랜치와 릴리즈
 

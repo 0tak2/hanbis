@@ -82,7 +82,7 @@ test('이미지 API 실패 시 식단과 기본 OG를 유지한다', async ({ re
 test('잘못된 ID와 날짜에 검색 제외된 찾을 수 없음 화면을 표시한다', async ({ page }) => {
   for (const path of ['/hanbis/9223372036854775808', `/hanbis/${hanbi.id}/menus/2026-02-30`]) {
     await page.goto(path);
-    // Next resolves the streamed notFound boundary during hydration.
+    // 스트리밍된 찾을 수 없음 화면은 하이드레이션 이후 확정된다.
     await expect(page.getByRole('heading', { name: '한뷔를 찾을 수 없어요.' })).toBeVisible();
     await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
     await expect(page.locator(`meta[property="og:image"][content="${ogUrl}"]`)).toHaveCount(0);

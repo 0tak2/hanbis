@@ -4,7 +4,7 @@
 
 ## 설치
 
-Python 3.11을 사용합니다. CPU용 PaddlePaddle wheel을 제공하는 macOS ARM64 또는 Linux x86_64 환경에서 실행하세요.
+Python 3.11을 사용합니다. CPU용 PaddlePaddle 설치 패키지을 제공하는 macOS ARM64 또는 Linux x86_64 환경에서 실행하세요.
 
 ```sh
 python3.11 -m venv ops/.venv
@@ -13,7 +13,7 @@ python -m pip install --upgrade pip
 python -m pip install -r ops/requirements.txt
 ```
 
-최초 실행 때 `PP-OCRv5_mobile_det`와 `korean_PP-OCRv5_mobile_rec` 모델을 다운로드하며 사용자 홈의 Paddle 모델 캐시를 사용합니다. CPU 추론을 사용하고 별도 서버나 API 키는 필요하지 않습니다. PaddlePaddle wheel 설치가 실패하면 [공식 설치 문서](https://www.paddlepaddle.org.cn/install/quick)를 확인하세요.
+최초 실행 때 `PP-OCRv5_mobile_det`와 `korean_PP-OCRv5_mobile_rec` 모델을 다운로드하며 사용자 홈의 Paddle 모델 캐시를 사용합니다. CPU 추론을 사용하고 별도 서버나 API 키는 필요하지 않습니다. PaddlePaddle 설치 패키지 설치가 실패하면 [공식 설치 문서](https://www.paddlepaddle.org.cn/install/quick)를 확인하세요.
 
 ## 실행과 검토
 
@@ -45,7 +45,7 @@ curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29"
   --data-binary @/tmp/menu.json
 ```
 
-`/tmp/menu.json`은 검토한 최종 요청 본문입니다. 음식 실물 사진이 있으면 저장소 루트 README의 presign → 직접 PUT → CDN URL 포함 등록 절차를 먼저 진행하세요. 식단표는 올리지 않습니다.
+`/tmp/menu.json`은 검토한 최종 요청 본문입니다. 음식 실물 사진이 있으면 저장소 루트 README의 사전 서명 발급 → 직접 업로드 → CDN URL 등록 절차를 먼저 진행하세요. 식단표는 올리지 않습니다.
 
 ## 테스트
 

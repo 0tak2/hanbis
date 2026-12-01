@@ -18,7 +18,7 @@ export const hanbiSchema = z.object({
   longitude: fields.longitude.default(null), businessDays: fields.businessDays.default(null),
   businessHours: fields.businessHours.default(null), isClosed: fields.isClosed.default(false),
 }).strict();
-// PATCH must not apply create defaults to omitted fields.
+// 부분 수정에서 생략된 필드에는 생성 기본값을 적용하지 않는다.
 export const patchHanbiSchema = z.object(fields).partial().strict().refine((value) => Object.keys(value).length > 0);
 export const coordinatesSchema = hanbiSchema.refine((value) => (value.latitude === null) === (value.longitude === null));
 export const hanbiResponseSchema = hanbiSchema.extend({ id: idSchema });

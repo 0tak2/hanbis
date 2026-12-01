@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Extract local menu candidates. Only the operator decides the final menu."""
 
 import argparse
 from contextlib import contextmanager
@@ -13,7 +12,7 @@ MAX_BYTES = 20 * 1024 * 1024
 
 @contextmanager
 def inference_logs_to_stderr():
-    """Capture Python and native model stdout without polluting the JSON stream."""
+    """파이썬·네이티브 추론 로그를 표준 오류로 보내 JSON 출력을 보호한다."""
     sys.stdout.flush()
     saved = os.dup(1)
     try:

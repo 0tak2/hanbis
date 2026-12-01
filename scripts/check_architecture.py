@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Fail CI on violations of the API and contract architecture rules."""
 from pathlib import Path
 import re
 import sys

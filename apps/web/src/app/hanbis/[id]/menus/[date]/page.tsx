@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, date, hanbi, menu } = await load(params);
   let imageUrl: string | null = null;
   try { imageUrl = (await api<MenuOgDto>(`/api/hanbis/${id}/menus/og?date=${date}`)).imageUrl; }
-  catch { /* Keep the menu available when image generation or its network request fails. */ }
+  catch { /* OG 생성 실패 시 기본 이미지를 사용하고 식단은 계속 표시한다. */ }
   return pageMetadata(`${hanbi.name} · ${formatDate(date)} 식단`, menu.items.join(' · '),
     `/hanbis/${id}/menus/${date}`, imageUrl);
 }

@@ -1,46 +1,36 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# 웹 작업 규칙
 
-## This is NOT the Next.js you know
+## 기본 구성
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
-# AGENTS.md
-
-Project-specific guidance for AI coding agents.
+- Next.js App Router·TypeScript·React·Astryx를 사용한다.
+- 작업 전 `node_modules/next/dist/docs/`에서 해당 기능의 문서와 변경 사항을 확인한다. 경로는 이 앱 디렉터리를 기준으로 찾는다.
+- Cache Components와 Partial Prefetching을 유지한다. 요청 시점에 필요한 데이터는 `connection()` 이후 조회하고 로딩 경계 안에서 처리한다.
+- API 날짜 필터는 쿼리로 전달한다. 공유 페이지의 대표 주소와 OG 메타데이터는 서버에서 만든다.
+- 관리자 키와 R2 인증 정보를 웹 환경 변수나 클라이언트 코드에 넣지 않는다.
+- 한국어 작업 규칙을 유지하도록 Next의 `agentRules` 자동 생성은 끈다.
 
 <!-- ASTRYX:START -->
-Astryx v0.7.17 · 174 components
-CLI: run every command as `pnpm exec astryx <cmd>` (shown below as `astryx ...`).
 
-SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
-  import "@astryxdesign/core/reset.css";
-  import "@astryxdesign/core/astryx.css";
+## 화면 구성
 
-WORKFLOW — start every page from a template, never from scratch:
-1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
-2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
-3. `astryx component <Name>` to read props before using one; `astryx template <Block>` prints a block example to read for a part it lacks. Astryx names differ from other libraries: buttons, badges, tokens and tabs take their text in `label` (Text, Heading and Link take children), booleans start with `is` or `has` (`isOpen`, `isDisabled`), and every input takes `value` and `onChange`.
-Changing an existing page? Keep it: skip step 2 and add components inside its sections; read a block example when it helps.
-Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it if it fails.
+- Astryx 명령은 이 앱에서 `pnpm exec astryx <명령>`으로 실행한다. 현재 버전은 `0.7.17`이다.
+- 전역 스타일에서 `@astryxdesign/core/reset.css`, `@astryxdesign/core/astryx.css`를 불러온다.
+- 새 화면은 `astryx build "화면 설명"`으로 템플릿을 찾고 `astryx template <이름> <경로>`로 생성한다. 기본 틀·간격·여백을 유지하며 내용을 채운다.
+- 기존 화면은 템플릿을 다시 생성하지 않고 현재 구역 안에서 수정한다.
+- 컴포넌트 사용 전 `astryx component <이름>`으로 속성을 확인한다. 필요한 구성 예시는 `astryx template <블록 이름>`으로 읽는다.
+- 버튼·배지·탭 등의 문구는 `label`, `Text`·`Heading`·`Link`의 내용은 자식 요소로 전달한다. 불리언 속성은 `isOpen`, `isDisabled` 형태이며 입력은 `value`와 `onChange`를 함께 사용한다.
+- 일반 화면의 배치와 간격에는 Astryx 컴포넌트를 사용하고 `div`·`span`을 추가하지 않는다. OG 이미지 응답은 별도 렌더러를 사용한다.
+- 템플릿의 틀을 바꾸기 전 `astryx docs layout`을 읽는다.
+- 밀집된 데이터는 표나 목록의 행으로 표시한다. 목록 전체를 카드로 감싸지 않고 배지는 개수 표시에 사용한다.
 
-RULES:
-- No <div> — components handle all layout and spacing.
-- Read `astryx docs layout` before changing a template's frame.
-- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
-- Style with component props first, then tokens (var(--color-*|--spacing-*|--radius-*)). No raw hex/px. No StyleX/Tailwind compiler here — don't use xstyle/utility classes directly. Some templates use StyleX and need a compiler plugin; see `astryx docs styling-overview`.
-- THEMES: palettes and custom colors go through the theme, never :root overrides; so does a denser or roomier app (`editor set <name> spacing tight`), never gap and padding changes page by page. A change to one kind of part (the sidebar, its selected item, the gaps in a form) is a theme change too, not props on one page: `editor how "<ask>"` names the `set … --on <part>` line. No app yet: `astryx experimental theme preview app <dir>` makes a starter app that shows the theme. To make or change a theme (colors, fonts, corners, spacing, a look from a picture), prefer the experimental theme editor over hand-written theme files: `astryx experimental theme editor new <name> --like neutral`, then `editor set <name> <thing> <value>` or `editor how "<what you want>"`; wire it with `astryx theme add <name>`; after each change look at it with `astryx experimental theme editor show <name> --png` (takes pictures of real components) and open the PNGs it writes; a theme change is not done until you have looked at the pictures. In code, extend an imported theme to customize it; `theme eject <slug>` only forks source. See `astryx docs theme`.
-- SELF-CHECK: re-read the file; replace any raw <div>/<span>, imported .css/@apply, or hardcoded #hex/px with the component or a token.
+## 스타일과 테마
 
-`astryx help` lists every command. Key ones beyond the workflow:
-  search "<query>"   find any component / hook / doc / template
-  discover <words>   integrations you could add
-  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
-  docs cli           commands and API reference
-  docs authoring     build an integration package, and every field it holds
-  upgrade --from <old version> --apply   run after a dependency bump
-To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
+- 컴포넌트 속성을 먼저 사용하고, 필요할 때 색상·간격·모서리 토큰을 사용한다. 고정 색상값·픽셀값·추가 CSS로 개별 화면을 덮어쓰지 않는다.
+- StyleX나 Tailwind 변환기를 별도로 구성하지 않았으므로 관련 유틸리티 클래스를 직접 사용하지 않는다. 필요한 경우 `astryx docs styling-overview`를 먼저 확인한다.
+- 색상·글꼴·모서리·간격과 공통 부위의 스타일은 테마에서 변경한다. `:root`를 덮어쓰거나 화면마다 같은 보정을 반복하지 않는다.
+- 테마 변경은 `astryx experimental theme editor`를 우선 사용한다. `editor new <이름> --like neutral`, `editor set`, `editor how`로 설정하고 `astryx theme add <이름>`으로 연결한다.
+- 테마 수정 후 `editor show <이름> --png`로 만든 이미지를 열어 확인한다. 코드에서 수정할 때는 가져온 테마를 확장한다.
+- 빌드 완료 전 `astryx doctor --built src`를 실행하고 실패 항목을 수정한다. 직접 추가한 HTML 요소·CSS·고정 색상·픽셀값도 점검한다.
+- 의존성을 올릴 때는 `astryx upgrade --from <이전 버전> --apply`를 확인한다. 명령과 문서 목록은 `astryx help`, `astryx docs`에서 찾는다.
+
 <!-- ASTRYX:END -->

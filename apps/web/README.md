@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 식단 웹
 
-## Getting Started
+Next.js App Router와 Astryx로 구성한 식단 조회 화면입니다. 오늘 식단, 매장별 이력, 날짜별 상세와 공유 메타데이터를 제공합니다.
 
-First, run the development server:
+## 실행
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+명령은 저장소 루트에서 실행합니다. `apps/web/.env.local`에 API 주소와 외부 공개 주소를 설정합니다.
+
+```dotenv
+API_INTERNAL_URL=http://127.0.0.1:4000
+SITE_URL=http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @hanbis/web dev
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+웹 주소는 [http://localhost:3000](http://localhost:3000)입니다. 관리자 키와 R2 인증 정보는 API 서버에만 설정합니다.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 화면과 데이터
 
-## Learn More
+- `/`: 오늘 식단과 매장 목록
+- `/hanbis/:id`: 매장 정보와 식단 이력
+- `/hanbis/:id/menus/:date`: 날짜별 식단·사진·공유 정보
+- `/api/hanbis`: 브라우저 요청을 API 서버로 전달하는 경로
 
-To learn more about Next.js, take a look at the following resources:
+Cache Components와 Partial Prefetching을 사용합니다. 식단은 `connection()` 이후 요청마다 조회하고, 공유 크롤러에는 초기 HTML에 OG 메타데이터를 포함해 응답합니다.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 빌드와 검증
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```sh
+pnpm --filter @hanbis/web typecheck
+pnpm --filter @hanbis/web lint
+pnpm --filter @hanbis/web build
+pnpm --filter @hanbis/web start
+```
 
-## Deploy on Vercel
+웹 회귀 테스트는 빌드 후 저장소 루트에서 `pnpm test:web`으로 실행합니다. 테스트는 로컬 API 대역과 Playwright Chromium을 사용합니다.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[화면 개발 규칙](AGENTS.md)과 [전체 실행 안내](../../README.md)를 참고하세요.
