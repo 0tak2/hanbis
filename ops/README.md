@@ -50,7 +50,7 @@ curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29"
 ## 테스트
 
 ```sh
-python3 -m unittest discover -s scripts/tests
+python3 -m unittest discover -s ops/tests
 ```
 
 테스트는 표준 라이브러리와 가짜 추론 결과만 사용하므로 모델 다운로드가 필요 없습니다.

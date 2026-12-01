@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "ops" / "parse_menu.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "parse_menu.py"
 spec = importlib.util.spec_from_file_location("parse_menu", SCRIPT)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
