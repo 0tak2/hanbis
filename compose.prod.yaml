@@ -1,0 +1,134 @@
+name: hanbis-prod
+
+x-api-image: &api-image ${API_IMAGE:-ghcr.io/0tak2/hanbis-api}:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA}
+x-database: &database
+  DATABASE_URL: postgresql://hanbis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hanbis
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: hanbis
+      POSTGRES_USER: hanbis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    ports:
+      - "${VM_PRIVATE_IP:?set VM_PRIVATE_IP}:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hanbis -d hanbis"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  migrate:
+    image: *api-image
+    environment: *database
+    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+    restart: "no"
+
+  api:
+    image: *api-image
+    environment:
+      <<: *database
+      NODE_ENV: production
+      PORT: "4000"
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?set ADMIN_API_KEY}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET}
+      CDN_BASE_URL: ${CDN_BASE_URL:?set CDN_BASE_URL}
+      OG_FONT_FAMILY: Pretendard
+    command: ["node", "dist/main.js"]
+    scale: 2
+    networks: [application, database]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/0tak2/hanbis-web}:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA}
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:4000
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+    scale: 2
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/opengraph-image').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.30.8-alpine
+    environment:
+      SITE_HOST: ${SITE_HOST:?set SITE_HOST}
+      NGINX_ENVSUBST_FILTER: ^(SITE_HOST|NGINX_RESOLVER)$$
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./ops/nginx/15-resolver.envsh:/docker-entrypoint.d/15-resolver.envsh:ro,Z
+      - ./ops/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+      - type: bind
+        source: ${TLS_CERT_PATH:?set TLS_CERT_PATH}
+        target: /etc/nginx/tls/origin.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TLS_KEY_PATH:?set TLS_KEY_PATH}
+        target: /etc/nginx/tls/origin.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  application:
+  database:
+
+volumes:
+  pg_data:
