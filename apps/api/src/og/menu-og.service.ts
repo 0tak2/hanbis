@@ -45,7 +45,12 @@ export class MenuOgService {
     }
     const promise = (async () => {
       try {
-        return await this.storage.putPng(`og/${hash}.png`, await this.renderer.render(input));
+        return await this.storage.putObject({
+          key: `og/${hash}.png`,
+          body: await this.renderer.render(input),
+          contentType: 'image/png',
+          cacheControl: 'public, max-age=31536000, immutable',
+        });
       } finally {
         this.pending.delete(hash);
       }

@@ -164,7 +164,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     expect((await pool.query('SELECT * FROM daily_menus')).rows).toHaveLength(0);
   });
   it('사진 순서를 보존하고 R2 확인 없이 정규화하여 저장한다', async () => {
-    const put = vi.spyOn(storage, 'putPng');
+    const put = vi.spyOn(storage, 'putObject');
     const photos = ['https://cdn.example.com/food-photos/second.jpg', 'https://cdn.example.com/food-photos/first.jpg'];
     const response = await request<DailyMenuDto>(menuPath(), 'PUT', { ...input, photoUrls: photos });
     expect(response.status).toBe(200);
@@ -226,7 +226,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     }
   });
   it('OG를 지연 생성하고 동시 요청을 합치며 URL을 재사용한다', async () => {
-    const upload = vi.spyOn(storage, 'putPng').mockImplementation(async (key) => storage.url(key));
+    const upload = vi.spyOn(storage, 'putObject').mockImplementation(async ({ key }) => storage.url(key));
     await request(menuPath(), 'PUT', input);
     const path = `/api/hanbis/${hanbi.id}/menus/og?date=${date}`;
     const results = await Promise.all([request<MenuOgDto>(path), request<MenuOgDto>(path)]);
@@ -237,7 +237,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     expect((await read.findByDate(BigInt(hanbi.id), date))?.ogImageUrl).toBe(results[0].body.imageUrl);
   });
   it('식단과 매장명 변경 시 OG 캐시를 무효화한다', async () => {
-    vi.spyOn(storage, 'putPng').mockImplementation(async (key) => storage.url(key));
+    vi.spyOn(storage, 'putObject').mockImplementation(async ({ key }) => storage.url(key));
     await request(menuPath(), 'PUT', input);
     const path = `/api/hanbis/${hanbi.id}/menus/og?date=${date}`;
     const first = await request<MenuOgDto>(path);
@@ -251,7 +251,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   it('생성 중 식단이 바뀌면 이전 OG를 게시하지 않는다', async () => {
     await request(menuPath(), 'PUT', input);
     let changed = false;
-    const upload = vi.spyOn(storage, 'putPng').mockImplementation(async (key) => {
+    const upload = vi.spyOn(storage, 'putObject').mockImplementation(async ({ key }) => {
       if (!changed) {
         changed = true;
         await app.get(MenuService).put(BigInt(hanbi.id), date, menuSchema.parse({ ...input, items: ['생성 중 수정'] }));
@@ -263,12 +263,12 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     const current = await read.findByDate(BigInt(hanbi.id), date);
     expect(current?.items).toEqual(['생성 중 수정']);
     expect(current?.ogImageUrl).toBe(result.imageUrl);
-    expect(result.imageUrl).not.toBe(storage.url(upload.mock.calls[0][0]));
+    expect(result.imageUrl).not.toBe(storage.url(upload.mock.calls[0][0].key));
   });
   it('R2 실패 시 기본 이미지로 대체하고 다음 요청에서 재시도한다', async () => {
     await request(menuPath(), 'PUT', input);
-    const upload = vi.spyOn(storage, 'putPng').mockRejectedValueOnce(new Error('R2 down'))
-      .mockImplementation(async (key) => storage.url(key));
+    const upload = vi.spyOn(storage, 'putObject').mockRejectedValueOnce(new Error('R2 down'))
+      .mockImplementation(async ({ key }) => storage.url(key));
     const og = app.get(MenuOgService);
     expect((await og.get(BigInt(hanbi.id), date)).imageUrl).toBeNull();
     expect((await og.get(BigInt(hanbi.id), date)).imageUrl).toContain('/og/');

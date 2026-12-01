@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { PutObjectCommand, S3Client, type PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ConfigService } from '@nestjs/config';
 import type { Configuration } from '../config.js';
+
+export interface PutObjectOptions {
+  key: string;
+  body: NonNullable<PutObjectCommandInput['Body']>;
+  contentType: string;
+  cacheControl?: string;
+}
 
 @Injectable()
 export class R2Storage {
@@ -27,10 +34,10 @@ export class R2Storage {
     }), { expiresIn, signableHeaders: new Set(['content-type', 'content-length']) });
   }
 
-  async putPng(key: string, bytes: Buffer): Promise<string> {
+  async putObject({ key, body, contentType, cacheControl }: PutObjectOptions): Promise<string> {
     await this.client.send(new PutObjectCommand({
-      Bucket: this.config.get('R2_BUCKET', { infer: true }), Key: key, Body: bytes, ContentType: 'image/png',
-      CacheControl: 'public, max-age=31536000, immutable',
+      Bucket: this.config.get('R2_BUCKET', { infer: true }), Key: key, Body: body, ContentType: contentType,
+      CacheControl: cacheControl,
     }), { abortSignal: AbortSignal.timeout(10_000) });
     return this.url(key);
   }

@@ -16,7 +16,7 @@ describe('식단 OG 서비스', () => {
   const menus = { findByDate: asyncMock() };
   const images = { findByMenuId: asyncMock(), attach: asyncMock() };
   const renderer = { render: asyncMock() };
-  const storage = { putPng: asyncMock() };
+  const storage = { putObject: asyncMock() };
   let service: MenuOgService;
 
   beforeEach(async () => {
@@ -24,7 +24,7 @@ describe('식단 OG 서비스', () => {
     hanbis.findById.mockResolvedValue(hanbiRow);
     menus.findByDate.mockResolvedValue(menuRow);
     renderer.render.mockResolvedValue(Buffer.from('PNG'));
-    storage.putPng.mockResolvedValue('https://cdn.example.com/og/image.png');
+    storage.putObject.mockResolvedValue('https://cdn.example.com/og/image.png');
     const moduleRef = await Test.createTestingModule({ providers: [MenuOgService,
       { provide: DrizzleDbProvider, useValue: transactionMock() }, { provide: HanbiRepository, useValue: hanbis },
       { provide: MenuReadJoinRepository, useValue: menus }, { provide: MenuOgImageRepository, useValue: images },
@@ -45,7 +45,13 @@ describe('식단 OG 서비스', () => {
     images.findByMenuId.mockResolvedValue({ contentHash: hash, imageUrl: 'https://cdn.example.com/og/image.png' });
     await service.get(1n, menuRow.mealDate);
     expect(renderer.render).toHaveBeenCalledTimes(1);
-    expect(storage.putPng).toHaveBeenCalledTimes(1);
+    expect(storage.putObject).toHaveBeenCalledTimes(1);
+    expect(storage.putObject).toHaveBeenCalledWith({
+      key: expect.stringMatching(/^og\/[a-f0-9]{64}\.png$/),
+      body: Buffer.from('PNG'),
+      contentType: 'image/png',
+      cacheControl: 'public, max-age=31536000, immutable',
+    });
   });
 
   it('렌더링 실패 후 캐시를 남기지 않고 다음 요청에서 재시도한다', async () => {
