@@ -4,6 +4,8 @@
 
 매장별 원본 주소와 수집 방법은 [매장별 식단 수집 방법](menu-sources.md)에서 관리합니다. Codex는 `$hanbi-menu`, Claude Code는 `/hanbi-menu`로 공용 스킬을 호출합니다. 오전 9시 실행을 기준으로 하되 원본의 식단 날짜를 확인하고, 사용자가 요청한 과거 날짜도 그대로 등록합니다. 실행 예약은 별도 요청이 있을 때만 설정합니다.
 
+공용 스킬 원본은 [SKILL.md](skills/hanbi-menu/SKILL.md)입니다. `.codex/skills/hanbi-menu`, `.agents/skills/hanbi-menu`, `.claude/skills/hanbi-menu`는 모두 이 원본 디렉터리를 가리키는 상대 심볼릭 링크입니다.
+
 식단표 이미지는 서버에 업로드하지 않습니다. `parse_menu.py`는 운영자 PC에서 PaddleOCR 한국어 CPU 모델을 실행하고 메뉴 후보 JSON만 출력합니다. 네트워크 수집·서버 등록은 에이전트가 아래 절차로 수행합니다. 밥플러스·그린한식뷔페는 이미지 OCR, 오늘의밥상은 게시글 본문에서 메뉴를 추출합니다. 운영자 또는 요청받은 에이전트가 원본과 대조해 검수합니다.
 
 ## 설치

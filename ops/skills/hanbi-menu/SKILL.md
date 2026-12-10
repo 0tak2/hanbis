@@ -26,6 +26,6 @@ description: 한뷔별 카카오·Instagram 게시글에서 식단을 수집하�
 
 ## 스킬 경로
 
-원본은 `.codex/skills/hanbi-menu`이며 `.agents/skills/hanbi-menu`와 `.claude/skills/hanbi-menu`는 원본 디렉터리의 상대 심볼릭 링크다. Codex는 `$hanbi-menu`, Claude Code는 `/hanbi-menu`로 호출한다. 일반 요청에서도 설명에 맞으면 선택할 수 있다.
+원본은 `ops/skills/hanbi-menu`이며 `.codex/skills/hanbi-menu`, `.agents/skills/hanbi-menu`, `.claude/skills/hanbi-menu`는 원본 디렉터리의 상대 심볼릭 링크다. Codex는 `$hanbi-menu`, Claude Code는 `/hanbi-menu`로 호출한다. 일반 요청에서도 설명에 맞으면 선택할 수 있다.
 
 형식과 검색 경로는 [Codex 공식 스킬 문서](https://learn.chatgpt.com/docs/build-skills)와 [Claude Code 공식 스킬 문서](https://code.claude.com/docs/en/skills)를 따른다. 양쪽 모두 스킬 디렉터리의 심볼릭 링크를 지원한다.
