@@ -9,7 +9,7 @@
 | `apps/api` | NestJS, Zod DTO, Drizzle/PostgreSQL, 관리자 API, R2, 식단 OG 생성 |
 | `apps/web` | Next.js App Router, React, Astryx, 서버 메타데이터 |
 | `packages/contracts` | 도메인별 공유 인터페이스. `@hanbis/contracts/hanbi`, `/menu`, `/upload`로 직접 import |
-| `ops` | 운영자 PC용 메뉴 후보 추출 도구·의존성·테스트 |
+| `ops` | 운영 배포 문서·도구와 PC용 메뉴 후보 추출 도구·의존성·테스트 |
 | `scripts` | 구조 검사와 린트 규칙 |
 
 API는 컨트롤러 → 서비스 → 레포지토리 구조입니다. 일반 레포지토리는 테이블 하나를 담당하고 조인은 전용 레포지토리로 분리합니다. 서비스가 업무 규칙과 ALS 트랜잭션을 담당합니다. 중첩 트랜잭션은 기존 트랜잭션에 합류하며 내부 실패를 catch해도 전체 커밋을 거부합니다. 상세 규칙은 [API 개발 규칙](apps/api/AGENTS.md)에 있습니다.
@@ -48,7 +48,9 @@ API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 
 개발 Compose에는 PostgreSQL 17만 있으며 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩합니다. API·웹은 CLI로 각각 한 개씩 실행하고 소스 변경을 반영합니다. DB 비밀번호·포트를 바꾸면 `.env`의 `DATABASE_URL`도 맞추세요.
 
-운영은 별도 `compose.prod.yaml`을 사용합니다. VM 한 대에 Nginx 1개·API 2개·웹 2개·PostgreSQL 1개를 실행합니다. 마이그레이션·시드는 초기화 서비스에서 한 번 실행합니다. GHCR 이미지 게시, Origin 인증서, DB의 VCN 접근 제한과 Bastion 연결은 [운영 배포 절차](ops/deploy.md)를 따르세요.
+운영 서비스는 [https://hanbis.0tag.dev](https://hanbis.0tag.dev)입니다. RAM 약 1GB의 Vultr x86_64 VPS에 4GiB 스왑을 두고 Nginx 1개·API 2개·웹 2개·PostgreSQL 1개를 실행합니다. `dev` 소스를 서버에서 API·웹 순서로 빌드하고, `compose.prod.yaml`에 서버의 Vultr override를 함께 적용합니다. 마이그레이션·시드는 초기화 서비스에서 한 번 실행합니다. Cloudflare HTTPS·R2, 재배포, SSH 터널 DB 접속과 백업은 [운영 배포 절차](ops/deploy.md)를 따르세요.
+
+배포 도구 원본은 별도 로컬 브랜치에 남아 있으며, 현재 체크아웃의 `ops/deploy.sh`는 Vultr 배포용이 아닙니다.
 
 개발·운영의 프로젝트명과 DB 볼륨은 분리됩니다. 이전 Compose의 `hanbis_pg_data_release`·`hanbis_pg_data`는 자동 삭제하거나 이관하지 않습니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 
@@ -164,8 +166,8 @@ pnpm test:integration
 
 ## 브랜치와 릴리즈
 
-- `main`: 배포 기준
-- `dev`: 개발 통합, 일반 PR 기본 대상
+- `main`: 기본 브랜치
+- `dev`: 개발 통합, 일반 PR 기본 대상, 현재 Vultr 수동 배포 소스
 - `prefix/eng-task-summary`: 작업 브랜치
 
 작업 단위별 한국어 커밋과 `Co-authored-by: Codex <noreply@openai.com>`을 사용합니다. PR 제목은 `prefix(scope): 한국어 요약`, 본문은 한국어로 작성하고 마지막에 `🤖 이 PR은 Codex가 작성했습니다`를 붙입니다.
