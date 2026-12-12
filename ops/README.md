@@ -62,23 +62,13 @@ curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29"
 5. 모든 사진 업로드가 성공하면 원본 순서의 CDN URL을 `photoUrls`에 넣습니다. 기존 날짜 식단을 GET으로 조회해 응답을 보관하고 동일하면 건너뜁니다. 다른 내용은 검수한 JSON으로 PUT하며 같은 날짜의 기존 메뉴·사진이 교체됩니다. 요청 결과가 불명확하면 GET으로 반영 여부를 먼저 확인합니다.
 6. 공개 식단 API와 `/hanbis/<매장 ID>/menus/<식단 날짜>`에서 메뉴·날짜·출처·사진 순서를 확인합니다. 성공·건너뜀·실패를 매장별로 보고합니다. 음식 사진이 없는 게시글은 빈 `photoUrls`로 등록할 수 있습니다.
 
-## 운영 VPS에서 API 호출
+## 관리자 API 접근
 
-운영 서버는 `ssh vultr-hanbis`, 공개 주소는 `https://hanbis.0tag.dev`입니다. 관리자 키는 root 전용 `/etc/hanbis/hanbis.env`에서 원격으로 사용합니다. 키를 출력하거나 로컬로 복사하지 않고 `set -x`도 사용하지 않습니다. 인증 실패 때 키 값을 출력해 진단하지 않습니다.
+식단 등록에 필요한 API 접근 정보는 엔드포인트 `API_URL`과 관리자 키 `ADMIN_API_KEY`입니다. 운영 엔드포인트는 `https://hanbis.0tag.dev`이며 다른 대상이 지정되면 해당 주소를 사용합니다. 두 값은 실행 환경변수로 설정하고 위의 `curl` 예제처럼 `x-admin-api-key` 헤더로 직접 호출합니다. 키가 없으면 사용자에게 실행 환경에 설정하도록 요청합니다.
 
-다음 명령은 로컬에서 검수한 JSON만 SSH 표준 입력으로 전송합니다. 날짜·매장 ID는 실행 대상에 맞춥니다.
-
-```sh
-ssh vultr-hanbis 'set -eu; . /etc/hanbis/hanbis.env
-curl --connect-timeout 10 --max-time 60 --fail-with-body -sS \
-  -X PUT "https://hanbis.0tag.dev/api/admin/hanbis/1/menus?date=2026-12-11" \
-  -H "x-admin-api-key: $ADMIN_API_KEY" \
-  -H "Content-Type: application/json" --data-binary @-' < /tmp/menu.json
-```
+키를 출력하거나 문서·실행 데이터·Git에 저장하지 않고 `set -x`도 사용하지 않습니다. 인증 실패 때 키 값을 출력해 진단하지 않습니다.
 
 매장 추가는 `POST /api/admin/hanbis`, 수정은 `PATCH /api/admin/hanbis/:id`를 사용합니다. 중복 이름·기존 ID를 먼저 확인하고 API가 발급한 ID를 검증합니다. 직접 SQL로 번호를 변경하지 않습니다. 등록만을 위해 앱을 재배포하지 않습니다.
-
-운영 배포의 상세 이력은 `~/Git/wiki/Area/HANBIS/개발일지/2026-12-10.md`에 있습니다. 해당 이력과 키 파일에는 비밀값이 포함될 수 있으므로 내용을 통째로 출력하거나 PR에 복사하지 않습니다.
 
 ## 테스트
 
