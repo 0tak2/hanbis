@@ -10,6 +10,7 @@
 | api | 2 | Docker 내부 4000, PostgreSQL·R2 접근 |
 | web | 2 | Docker 내부 3000, 서버에서 API 조회 |
 | postgres | 1 | Docker 내부와 VM 사설 IP의 5432 |
+| redis | 1 | database 네트워크 내부 전용 |
 | migrate | 배포당 1회 | 마이그레이션·멱등 시드 후 종료 |
 
 Nginx는 `/api`, `/api/`, `/health`를 API로, 나머지를 웹으로 전달합니다. API·웹은 호스트에 포트를 공개하지 않습니다. Nginx는 두 복제본으로 요청을 분산하고 컨테이너 DNS를 다시 조회합니다. 웹의 내부 API 요청은 `http://api:4000`을 사용합니다. 두 웹 복제본은 같은 이미지를 사용하므로 Next 빌드 ID·서버 함수 암호화 키가 같습니다. 데이터 조회는 기존 `no-store` 정책을 유지합니다.
@@ -50,6 +51,8 @@ openssl rand -hex 32
 ```
 
 `POSTGRES_PASSWORD`와 `ADMIN_API_KEY`는 각각 별도로 생성합니다. DB 비밀번호는 연결 URL에 안전하게 넣을 수 있도록 64자리 16진수로 제한합니다. `VM_PRIVATE_IP`에는 이 VM에 실제로 할당된 사설 IPv4를 입력합니다. `SITE_HOST`는 스킴·경로 없는 호스트 이름입니다. R2 설정은 [루트 README](../README.md)의 버킷·CDN 절차를 따릅니다.
+
+`REDIS_PASSWORD`는 PostgreSQL 비밀번호와 별도로 `openssl rand -hex 32`로 생성합니다. Redis는 `requirepass`와 AOF를 켜고 `redis_data` 볼륨에 저장합니다. 운영 Compose는 Redis 포트를 호스트에 공개하지 않으며 `database` 네트워크의 컨테이너만 접근할 수 있습니다. dev Compose는 `127.0.0.1:6379`에만 공개합니다. Redis 비밀번호를 교체하면 Redis 컨테이너를 재생성해야 새 값이 적용됩니다.
 
 Cloudflare에서 해당 호스트를 포함하는 Origin 인증서를 발급하고 인증서와 개인키를 VM의 `/etc/hanbis/tls/` 등에 보관합니다. 개인키는 관리자만 읽을 수 있게 제한합니다. `.env.prod`의 `TLS_CERT_PATH`·`TLS_KEY_PATH`에 파일의 절대 경로를 지정합니다. 두 파일은 Nginx에 읽기 전용으로 마운트되며 없으면 기동하지 않습니다.
 

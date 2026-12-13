@@ -30,6 +30,22 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  redis:
+    image: redis:8.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
   migrate:
     image: *api-image
     environment: *database
@@ -132,3 +148,4 @@ networks:
 
 volumes:
   pg_data:
+  redis_data:
