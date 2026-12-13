@@ -1,0 +1,200 @@
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
+import type { Configuration } from '../config.js';
+import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
+import type { UserRow } from '../database/schema.js';
+import { UsersRepository } from '../users/users.repository.js';
+import { serializeUser } from '../common/user-profile.js';
+import { AuthRedisStore, authSessionKey } from './auth-redis.store.js';
+import { AuthPasswordService } from './auth-password.service.js';
+import { AuthTokenService } from './auth-token.service.js';
+
+@Injectable()
+export class AuthService {
+  private readonly production: boolean;
+
+  constructor(
+    config: ConfigService<Configuration, true>,
+    private readonly database: DrizzleDbProvider,
+    private readonly users: UsersRepository,
+    private readonly passwords: AuthPasswordService,
+    private readonly sessions: AuthRedisStore,
+    private readonly tokens: AuthTokenService,
+  ) {
+    this.production = config.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  async signup(input: { email: string; nickname: string; password: string }, ipAddress: string): Promise<AuthResult> {
+    if (this.production) {
+      throw new BadRequestException('현재 가입을 사용할 수 없습니다.');
+    }
+    const email = this.normalizeEmail(input.email);
+    await this.applyRateLimit('signup', email, ipAddress, 5, 900, 20, 900);
+    const passwordHash = await this.passwords.hash(input.password);
+    let user: UserRow;
+    try {
+      user = await this.database.withTransaction(async () => {
+        if (await this.users.findByEmail(email, true)) {
+          throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
+        }
+        return this.users.create({
+          email,
+          nickname: input.nickname.normalize('NFC').trim(),
+          passwordHash,
+          emailVerifiedAt: null,
+        });
+      });
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        throw error;
+      }
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
+      }
+      throw error;
+    }
+    return this.createAuthResult(user);
+  }
+
+  async login(emailInput: string, password: string, ipAddress: string): Promise<AuthResult> {
+    const email = this.normalizeEmail(emailInput);
+    await this.applyRateLimit('login', email, ipAddress, 10, 900, 30, 900);
+    const user = await this.users.findByEmail(email);
+    const valid = user && !user.withdrawnAt && (!this.production || user.emailVerifiedAt)
+      ? await this.passwords.verify(user.passwordHash, password)
+      : false;
+    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || !valid) {
+      throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
+    }
+    const newPasswordHash = this.passwords.needsRehash(user.passwordHash) ? await this.passwords.hash(password) : null;
+    const current = await this.database.withTransaction(async () => {
+      const locked = await this.users.findById(user.id, true);
+      if (!locked || locked.withdrawnAt || (this.production && !locked.emailVerifiedAt)
+        || locked.authVersion !== user.authVersion || locked.passwordHash !== user.passwordHash) {
+        throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
+      }
+      if (newPasswordHash) {
+        await this.users.rehashPasswordIfUnchanged({
+          id: user.id,
+          expectedAuthVersion: user.authVersion,
+          expectedPasswordHash: user.passwordHash,
+          newPasswordHash,
+        });
+      }
+      return locked;
+    });
+    return this.createAuthResult(current);
+  }
+
+  async refresh(refreshToken: string): Promise<AuthTokenPair> {
+    let claims;
+    try {
+      claims = await this.tokens.verifyRefresh(refreshToken);
+    } catch {
+      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+    }
+    const sessionKey = authSessionKey(claims.sessionId);
+    let user: UserRow | undefined;
+    let session;
+    try {
+      user = await this.users.findById(BigInt(claims.userId));
+      session = await this.sessions.getSession(sessionKey);
+    } catch {
+      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+    }
+    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || user.authVersion !== claims.authVersion
+      || !session || session.userId !== claims.userId || session.authVersion !== claims.authVersion || session.expiresAt !== claims.expiresAt) {
+      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+    }
+    const nextJti = this.tokens.newTokenId();
+    let rotation;
+    try {
+      rotation = await this.sessions.rotateSession(sessionKey, claims.jti, nextJti);
+    } catch {
+      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+    }
+    if (rotation !== 'rotated') {
+      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+    }
+    try {
+      return await this.createTokenPair(user, claims.sessionId, nextJti, claims.expiresAt);
+    } catch {
+      await this.sessions.deleteSession(sessionKey).catch(() => undefined);
+      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+    }
+  }
+
+  async logout(sessionId: string): Promise<void> {
+    try {
+      await this.sessions.deleteSession(authSessionKey(sessionId));
+    } catch {
+      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+    }
+  }
+
+  private async createAuthResult(user: UserRow): Promise<AuthResult> {
+    const now = Date.now();
+    const sessionId = this.tokens.newSessionId();
+    const refreshJti = this.tokens.newTokenId();
+    const expiresAt = Math.floor((now + 7 * 24 * 60 * 60_000) / 1000) * 1000;
+    try {
+      await this.sessions.createSession(authSessionKey(sessionId), {
+        userId: user.id.toString(), authVersion: user.authVersion, refreshJti, expiresAt,
+      });
+      const tokens = await this.createTokenPair(user, sessionId, refreshJti, expiresAt, now);
+      return { user: serializeUser(user), tokens };
+    } catch {
+      await this.sessions.deleteSession(authSessionKey(sessionId)).catch(() => undefined);
+      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+    }
+  }
+
+  private async createTokenPair(user: UserRow, sessionId: string, refreshJti: string, refreshExpiresAt: number, now = Date.now()): Promise<AuthTokenPair> {
+    const accessJti = this.tokens.newTokenId();
+    const [access, refresh] = await Promise.all([
+      this.tokens.signAccess(user, sessionId, accessJti, now),
+      this.tokens.signRefresh(user, sessionId, refreshJti, refreshExpiresAt, now),
+    ]);
+    return {
+      accessToken: access.token,
+      refreshToken: refresh.token,
+      accessTokenExpiresAt: new Date(access.expiresAt).toISOString(),
+      refreshTokenExpiresAt: new Date(refresh.expiresAt).toISOString(),
+    };
+  }
+
+  private async applyRateLimit(name: string, email: string, ip: string, emailLimit: number, emailTtl: number, ipLimit: number, ipTtl: number) {
+    try {
+      await this.sessions.incrementLimit(`auth:limit:${name}:email:${this.hashKey(email)}`, emailTtl, emailLimit);
+      await this.sessions.incrementLimit(`auth:limit:${name}:ip:${this.hashKey(ip || 'unknown')}`, ipTtl, ipLimit);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'RATE_LIMIT') {
+        throw new HttpException('요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+    }
+  }
+
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
+  private hashKey(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null) {
+      return false;
+    }
+    if ('code' in error && error.code === '23505') {
+      return true;
+    }
+    if ('cause' in error) {
+      return this.isUniqueViolation(error.cause);
+    }
+    return false;
+  }
+}

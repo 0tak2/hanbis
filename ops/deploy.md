@@ -121,3 +121,5 @@ docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
 - [Cloudflare IP 목록](https://www.cloudflare.com/ips/)
 - [Docker 게시 포트와 방화벽](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [GHCR 비공개 패키지](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+
+인증 설정에는 `AUTH_ACCESS_TOKEN_SECRET`, `AUTH_REFRESH_TOKEN_SECRET`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `SITE_URL`이 필요합니다. access·refresh 키는 각각 32자 이상으로 별도 생성하고 서로 다른 값을 사용합니다. `SITE_URL`은 `SITE_HOST`와 같은 HTTPS origin이어야 합니다. 운영에서는 이메일 미인증 계정의 직접 가입·로그인·보호 API 접근을 허용하지 않습니다.
