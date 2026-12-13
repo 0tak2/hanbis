@@ -18,5 +18,22 @@ services:
       retries: 10
     restart: unless-stopped
 
+  redis:
+    image: redis:8.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-hanbis-redis-local}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-hanbis-redis-local}", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   pg_data:
+  redis_data:

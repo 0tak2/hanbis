@@ -15,6 +15,9 @@ def validate(config):
     password = services["postgres"]["environment"]["POSTGRES_PASSWORD"]
     if not re.fullmatch(r"[a-fA-F0-9]{64}", password):
         raise ValueError("POSTGRES_PASSWORD는 openssl rand -hex 32로 생성하세요.")
+    redis_password = services["redis"]["environment"]["REDIS_PASSWORD"]
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", redis_password):
+        raise ValueError("REDIS_PASSWORD는 PostgreSQL 비밀번호와 별도로 openssl rand -hex 32로 생성하세요.")
     if len(services["api"]["environment"]["ADMIN_API_KEY"]) < 32:
         raise ValueError("ADMIN_API_KEY는 32자 이상이어야 합니다.")
     for service in ("api", "web"):
