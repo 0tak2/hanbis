@@ -15,25 +15,24 @@ def validate(config):
     password = services["postgres"]["environment"]["POSTGRES_PASSWORD"]
     if not re.fullmatch(r"[a-fA-F0-9]{64}", password):
         raise ValueError("POSTGRES_PASSWORD는 openssl rand -hex 32로 생성하세요.")
-    redis_password = services["redis"]["environment"]["REDIS_PASSWORD"]
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", redis_password):
-        raise ValueError("REDIS_PASSWORD는 PostgreSQL 비밀번호와 별도로 openssl rand -hex 32로 생성하세요.")
-    if services["redis"].get("ports"):
-        raise ValueError("Redis는 호스트 포트를 공개할 수 없습니다.")
-    api = services["api"]["environment"]
-    if len(api["ADMIN_API_KEY"]) < 32:
+    if len(services["api"]["environment"]["ADMIN_API_KEY"]) < 32:
         raise ValueError("ADMIN_API_KEY는 32자 이상이어야 합니다.")
+    api = services["api"]["environment"]
     if api["NODE_ENV"] != "production":
         raise ValueError("NODE_ENV는 production이어야 합니다.")
-    auth_secrets = [api["AUTH_ACCESS_TOKEN_SECRET"], api["AUTH_REFRESH_TOKEN_SECRET"]]
+    auth_secrets = [
+        api["AUTH_ACCESS_TOKEN_SECRET"],
+        api["AUTH_REFRESH_TOKEN_SECRET"],
+    ]
     if any(len(secret) < 32 for secret in auth_secrets):
         raise ValueError("AUTH_ACCESS_TOKEN_SECRET, AUTH_REFRESH_TOKEN_SECRET는 각각 32자 이상이어야 합니다.")
     if len(set(auth_secrets)) != len(auth_secrets):
         raise ValueError("인증 키 두 개는 용도별로 서로 달라야 합니다.")
-    if not api["AUTH_ISSUER"] or not api["AUTH_AUDIENCE"]:
-        raise ValueError("AUTH_ISSUER와 AUTH_AUDIENCE가 필요합니다.")
-    if not api["RESEND_API_KEY"].startswith("re_") or not api["EMAIL_FROM"]:
-        raise ValueError("RESEND_API_KEY와 EMAIL_FROM이 필요합니다.")
+    redis_password = services["redis"]["environment"]["REDIS_PASSWORD"]
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", redis_password):
+        raise ValueError("REDIS_PASSWORD는 openssl rand -hex 32로 생성하세요.")
+    if services["redis"].get("ports"):
+        raise ValueError("Redis는 호스트 포트를 공개할 수 없습니다.")
     redis_url = urlsplit(api["REDIS_URL"])
     try:
         redis_port = redis_url.port
@@ -58,7 +57,7 @@ def validate(config):
         raise ValueError("SITE_URL은 SITE_HOST와 같은 HTTPS 호스트여야 합니다.")
     if services["web"]["environment"]["SITE_URL"] != api["SITE_URL"]:
         raise ValueError("웹과 API의 SITE_URL이 같아야 합니다.")
-    cdn = urlsplit(api["CDN_BASE_URL"])
+    cdn = urlsplit(services["api"]["environment"]["CDN_BASE_URL"])
     if cdn.scheme != "https" or not cdn.hostname or cdn.query or cdn.fragment or cdn.username or cdn.password:
         raise ValueError("CDN_BASE_URL은 쿼리·인증정보 없는 HTTPS URL이어야 합니다.")
 

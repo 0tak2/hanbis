@@ -18,10 +18,6 @@ export interface SignupCompletion {
   password: string;
 }
 
-export interface EmailRequest {
-  email: string;
-}
-
 export interface LoginCredentials extends EmailRequest {
   password: string;
 }
@@ -40,6 +36,30 @@ export interface AuthResult {
 
 export interface RefreshTokensRequest {
   refreshToken: string;
+}
+
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface PasswordResetCompletion {
+  verificationToken: string;
+  newPassword: string;
+}
+
+export interface UserRecoveryCompletion extends PasswordResetCompletion {
+}
+
+export interface AdminUserPurge {
+  withdrawnBefore: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface UserPurgeResult {
+  deletedCount: number;
+  nextCursor: string | null;
 }
 
 export interface ApiError {

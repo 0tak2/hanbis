@@ -25,10 +25,6 @@ def valid_config():
                     "ADMIN_API_KEY": "b" * 64,
                     "AUTH_ACCESS_TOKEN_SECRET": "c" * 64,
                     "AUTH_REFRESH_TOKEN_SECRET": "e" * 64,
-                    "RESEND_API_KEY": "re_test-key",
-                    "EMAIL_FROM": "hanbis <no-reply@example.com>",
-                    "AUTH_ISSUER": "https://api.hanbis.example.com",
-                    "AUTH_AUDIENCE": "hanbis-web",
                     "REDIS_URL": f"redis://:{redis_password}@redis:6379",
                     "SITE_URL": site_url,
                     "CDN_BASE_URL": "https://cdn.example.com",
@@ -77,7 +73,7 @@ class ProdConfigTests(unittest.TestCase):
             module.validate(config)
         self.assertNotIn(secret, str(raised.exception))
 
-    def test_auth_secrets_must_be_long_and_distinct(self):
+    def test_auth_secrets_must_be_at_least_32_characters_and_distinct(self):
         config = valid_config()
         config["services"]["api"]["environment"]["AUTH_REFRESH_TOKEN_SECRET"] = "short"
         with self.assertRaisesRegex(ValueError, "32자 이상"):

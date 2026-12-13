@@ -1,9 +1,9 @@
 import { CanActivate, ExecutionContext, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
-import { UsersRepository } from '../users/users.repository.js';
-import type { AuthenticatedRequest } from './auth-request.js';
-import { authSessionKey, AuthRedisStore } from './auth-redis.store.js';
 import { AuthTokenService } from './auth-token.service.js';
+import { authSessionKey, AuthRedisStore } from './auth-redis.store.js';
+import type { AuthenticatedRequest } from './auth-request.js';
+import { UsersRepository } from '../users/users.repository.js';
 
 @Injectable()
 export class AccessTokenGuard implements CanActivate {

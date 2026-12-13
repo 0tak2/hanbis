@@ -10,7 +10,7 @@
 | api | 2 | Docker 내부 4000, PostgreSQL·R2 접근 |
 | web | 2 | Docker 내부 3000, 서버에서 API 조회 |
 | postgres | 1 | Docker 내부와 VM 사설 IP의 5432 |
-| redis | 1 | database 네트워크 내부 전용 |
+| redis | 1 | Docker 내부 6379, 세션·이메일 검증 상태, AOF 볼륨 |
 | migrate | 배포당 1회 | 마이그레이션·멱등 시드 후 종료 |
 
 Nginx는 `/api`, `/api/`, `/health` 요청을 API로 전달하고 나머지는 웹으로 전달합니다. 애플리케이션 API 경로는 `/api/v1/...`이며 Nginx가 요청 경로를 변경하지 않습니다. `/health`는 운영 상태 확인 경로로 유지합니다. API·웹은 호스트에 포트를 공개하지 않습니다. Nginx는 두 복제본으로 요청을 분산하고 컨테이너 DNS를 다시 조회합니다. 웹의 내부 API 요청은 `http://api:4000`을 사용합니다. 두 웹 복제본은 같은 이미지를 사용하므로 Next 빌드 ID·서버 함수 암호화 키가 같습니다. 데이터 조회는 기존 `no-store` 정책을 유지합니다.
@@ -50,9 +50,15 @@ chmod 600 .env.prod
 openssl rand -hex 32
 ```
 
-`POSTGRES_PASSWORD`와 `ADMIN_API_KEY`는 각각 별도로 생성합니다. DB 비밀번호는 연결 URL에 안전하게 넣을 수 있도록 64자리 16진수로 제한합니다. `VM_PRIVATE_IP`에는 이 VM에 실제로 할당된 사설 IPv4를 입력합니다. `SITE_HOST`는 스킴·경로 없는 호스트 이름입니다. R2 설정은 [루트 README](../README.md)의 버킷·CDN 절차를 따릅니다.
+`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, 세 인증 서명 키와 `ADMIN_API_KEY`는 각각 따로 생성합니다. 각 설정마다 `openssl rand -hex 32`를 별도로 실행해 64자리 16진수 값을 사용합니다. 운영 검증기는 Redis 비밀번호 형식, 인증 키의 최소 32자 길이와 인증 키 사이의 차이, Redis의 내부 주소 및 비공개 포트, 사이트 origin 일치를 검사합니다. `REDIS_URL`은 Compose가 내부 `redis:6379` 주소로 구성하므로 별도 공개 주소를 입력하지 않습니다.
 
-`REDIS_PASSWORD`는 PostgreSQL 비밀번호와 별도로 `openssl rand -hex 32`로 생성합니다. Redis는 `requirepass`와 AOF를 켜고 `redis_data` 볼륨에 저장합니다. 운영 Compose는 Redis 포트를 호스트에 공개하지 않으며 `database` 네트워크의 컨테이너만 접근할 수 있습니다. dev Compose는 `127.0.0.1:6379`에만 공개합니다. Redis 비밀번호를 교체하면 Redis 컨테이너를 재생성해야 새 값이 적용됩니다.
+`SITE_HOST`에는 실제 공개 웹 호스트를 스킴 없이 입력합니다. Compose가 API와 웹의 `SITE_URL`을 `https://SITE_HOST`로 설정하며, 경로·포트가 붙거나 서로 다른 값이면 검증에 실패합니다. 사용자 인증 API는 이 URL의 브라우저 `Origin`과 정확히 일치하는 변경 요청만 받습니다.
+
+`AUTH_ISSUER`에는 API가 토큰 검증에 사용할 안정적인 발급자 식별 URL을, `AUTH_AUDIENCE`에는 웹 클라이언트 식별 값을 설정합니다. 두 값은 비밀 키가 아니지만 발급자·대상 검증 시 일치해야 하므로 환경 간에 임의 변경하지 마세요. `NODE_ENV`는 운영 Compose에서 `production`입니다. R2 설정은 [루트 README](../README.md)의 버킷·CDN 절차를 따릅니다.
+
+이메일 인증에는 Resend 계정의 운영 API 키와 검증된 발신 도메인이 필요합니다. Resend에서 발신 도메인을 추가하고 안내된 DNS 레코드 검증을 완료한 뒤, `RESEND_API_KEY`와 `EMAIL_FROM`에 해당 도메인 주소를 설정합니다. 예: `hanbis <no-reply@your-domain.example>`. 인증 메일 제목과 발신자 표시는 `hanbis`로 사용합니다. 테스트용 키나 검증되지 않은 도메인을 운영에서 사용하지 않습니다. 요청 API는 이메일 발송 여부와 관계없이 일반 응답을 반환하므로, 배포 후 관리되는 테스트 계정으로 메일 수신을 직접 확인합니다. 인증 키와 발신 정보는 API 컨테이너에만 전달합니다.
+
+`redis` 서비스는 호스트 포트를 공개하지 않고 내부 전용 네트워크에서 API가 사용합니다. `REDIS_PASSWORD`로 인증하며 `redis_data` 볼륨의 AOF가 재시작 후 세션·코드 상태를 유지합니다. Redis는 인증 전용입니다. `/health`는 PostgreSQL만 검사하므로 Redis 장애가 있으면 인증 요청은 실패해도 상태 점검은 200일 수 있습니다. API 인증 기능은 Redis에 지연 연결하고 Redis 장애 시 인증 흐름에서 503을 반환합니다.
 
 Cloudflare에서 해당 호스트를 포함하는 Origin 인증서를 발급하고 인증서와 개인키를 VM의 `/etc/hanbis/tls/` 등에 보관합니다. 개인키는 관리자만 읽을 수 있게 제한합니다. `.env.prod`의 `TLS_CERT_PATH`·`TLS_KEY_PATH`에 파일의 절대 경로를 지정합니다. 두 파일은 Nginx에 읽기 전용으로 마운트되며 없으면 기동하지 않습니다.
 
@@ -101,7 +107,7 @@ docker compose --env-file .env.prod -f compose.prod.yaml logs --tail 100 migrate
 ops/backup-db.sh .env.prod data/backups/hanbis-before-change.dump
 ```
 
-덤프는 임시 파일에 기록한 후 완료된 파일로 이동하며 기존 파일을 덮어쓰지 않습니다. 백업에는 운영 데이터가 포함되므로 권한을 제한하고 별도 장치에도 보관하세요. 기본 저장 위치인 `data/`는 Git·이미지 빌드에서 제외됩니다. 같은 VM의 백업만으로 VM·볼륨 손실을 복구할 수는 없습니다.
+덤프는 임시 파일에 기록한 후 완료된 파일로 이동하며 기존 파일을 덮어쓰지 않습니다. 백업에는 PostgreSQL만 포함됩니다. 인증 세션·이메일 코드·일회용 검증 토큰이 들어 있는 Redis AOF 볼륨은 이 백업에 포함하지 않습니다. 백업에는 운영 데이터가 포함되므로 권한을 제한하고 별도 장치에도 보관하세요. 기본 저장 위치인 `data/`는 Git·이미지 빌드에서 제외됩니다. 같은 VM의 백업만으로 VM·볼륨 손실을 복구할 수는 없습니다.
 
 복원은 먼저 별도 임시 PostgreSQL에서 검증하세요. 운영 복원이 필요하면 접속과 배포를 중지하고 현재 DB를 추가 백업한 뒤, 아래 명령으로 덤프에 포함된 객체를 교체합니다.
 
@@ -110,11 +116,15 @@ docker compose --env-file .env.prod -f compose.prod.yaml stop gateway web api
 docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
   pg_restore -U hanbis -d hanbis --clean --if-exists --no-owner --exit-on-error \
   < data/backups/hanbis-before-change.dump
+docker compose --env-file .env.prod -f compose.prod.yaml exec -T redis \
+  sh -lc 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli FLUSHDB'
 ```
 
-복원한 DB와 호환되는 `IMAGE_TAG`를 지정한 뒤 `ops/deploy.sh .env.prod`로 기동합니다. 애플리케이션 이미지만 이전 SHA로 되돌려도 DB 스키마는 자동으로 복구되지 않습니다. 호환되지 않는 마이그레이션이 있다면 해당 버전의 DB 백업을 복원해야 합니다. `down --volumes`는 운영에서 사용하지 마세요.
+DB를 복원하면 사용자별 `securityStamp` 카운터도 과거 값으로 돌아갈 수 있습니다. 이전 토큰이나 세션의 값이 복원된 값과 일치하면 다시 유효해질 수 있으므로 Redis 전용 DB 0을 비웁니다. 이 명령은 이 설치의 인증 Redis 상태 전체를 삭제하므로 복원 중에만 실행하고, 기존 세션·진행 중인 코드 확인을 모두 폐기합니다. 이후 사용자는 다시 로그인해야 하며 미완료 가입·코드 확인을 처음부터 진행합니다. 명령은 운영자가 복원할 때 직접 실행하는 절차 예시이며 현재 환경에서는 실행하지 않습니다.
 
-인증 설정에는 `AUTH_ACCESS_TOKEN_SECRET`, `AUTH_REFRESH_TOKEN_SECRET`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`이 필요합니다. JWT 서명 키는 각각 32자 이상으로 별도 생성하고 서로 다른 값을 사용합니다. Resend 계정에서 발신 도메인을 검증한 후 발급한 키와 `EMAIL_FROM` 발신 주소를 설정합니다. `SITE_URL`은 `SITE_HOST`와 같은 HTTPS origin이어야 합니다. 이메일 인증과 직접 가입 차단은 사용자 인증 API 설정을 따릅니다.
+Redis AOF 볼륨을 잃거나 지우면 서버 세션과 인증 코드가 사라집니다. DB의 계정·Argon2id 해시는 유지되므로 사용자는 다시 로그인할 수 있고, 로그인 세션이 새로 발급됩니다. 진행 중인 이메일 확인은 새 코드 요청부터 다시 해야 합니다. PostgreSQL 백업만으로 Redis의 세션 상태를 복구하지 않습니다.
+
+복원한 DB와 호환되는 `IMAGE_TAG`를 지정한 뒤 `ops/deploy.sh .env.prod`로 기동합니다. 애플리케이션 이미지만 이전 SHA로 되돌려도 DB 스키마는 자동으로 복구되지 않습니다. 호환되지 않는 마이그레이션이 있다면 해당 버전의 DB 백업을 복원해야 합니다. `down --volumes`는 운영에서 사용하지 마세요.
 
 ## 공식 문서
 

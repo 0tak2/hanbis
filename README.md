@@ -8,7 +8,7 @@
 | --- | --- |
 | `apps/api` | NestJS, Zod DTO, Drizzle/PostgreSQL, 관리자 API, R2, 식단 OG 생성 |
 | `apps/web` | Next.js App Router, React, Astryx, 서버 메타데이터 |
-| `packages/contracts` | 도메인별 공유 인터페이스. `@hanbis/contracts/hanbi`, `/menu`, `/upload`로 직접 import |
+| `packages/contracts` | 도메인별 공유 인터페이스. `@hanbis/contracts/hanbi`, `/menu`, `/upload`, `/auth`, `/user`로 직접 import |
 | `ops` | 운영자 PC용 메뉴 후보 추출 도구·의존성·테스트 |
 | `scripts` | 구조 검사와 린트 규칙 |
 
@@ -58,6 +58,35 @@ API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 
 `SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
 
+## 계정과 인증
+
+계정 API는 이메일 인증 가입, 로그인, 토큰 갱신·로그아웃, 내 프로필, 비밀번호 재설정과 탈퇴 계정 복구를 제공합니다. 이메일 인증 코드와 일회용 검증 토큰은 각각 10분, 5분 유효합니다. 인증 요청은 계정 유무를 드러내지 않는 같은 응답 메시지를 반환합니다. 세부 경로와 예제는 [API 인증 안내](apps/api/README.md#계정-인증-및-사용자-api)를 참고하세요. 이메일 소유권 확인 시각이 없는 계정은 모든 환경에서 인증할 수 없으며, 개발 DB에서 기존 계정을 수동 확인하는 절차는 API 안내에 있습니다.
+
+가입과 비밀번호 재설정에는 15~128자의 NFC 정규화 비밀번호가 필요하고, 닉네임은 공백을 정리한 NFC 1~30자입니다. API가 발급하는 access token은 5분, refresh token은 최대 7일 유효합니다. 로그인·가입 응답은 `{ user, tokens: { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt } }` JSON입니다. API는 인증 쿠키를 설정하지 않으며 웹 클라이언트는 두 토큰을 `localStorage`에 보관하고 access token은 `Authorization: Bearer`로, refresh token은 `/api/auth/refresh` JSON 본문으로 보냅니다.
+
+사용자 변경 요청에는 API 환경의 `SITE_URL`과 정확히 같은 웹 `Origin`이 필요하고, 본문이 있는 요청은 JSON을 사용합니다. 운영 배포 설정에서는 `SITE_URL`을 `https://SITE_HOST`로 맞춥니다. 비밀번호 변경·탈퇴·복구는 보안 스탬프 값을 올려 기존 토큰과 Redis 세션·검증 상태를 무효화합니다. PostgreSQL이 정상이어도 Redis 장애가 있으면 인증 작업은 503을 반환할 수 있습니다.
+
+### 계정 관리
+
+```sh
+curl --fail-with-body "$API_URL/api/users/me" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+
+curl --fail-with-body -X PATCH "$API_URL/api/users/me" \
+  -H "Origin: $SITE_URL" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nickname":"새 닉네임"}'
+
+curl --fail-with-body -X POST "$API_URL/api/users/me/password" \
+  -H "Origin: $SITE_URL" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"currentPassword":"현재 비밀번호","newPassword":"새로운 15자 이상 비밀번호"}'
+```
+
+프로필 응답에는 10진수 문자열 `id`, 이메일, 닉네임, 이메일 소유권 확인 시각과 계정 생성 시각만 포함합니다. 탈퇴는 `DELETE /api/users/me`에 `{"currentPassword":"..."}`를 보내며, 성공하면 204입니다. 관리자 계정 정리는 `POST /api/admin/users/purge`의 `x-admin-api-key`로만 실행합니다. 운영자는 `withdrawnBefore` 기준 시각과 선택적인 `limit`(기본 100, 최대 500)·10진수 `cursor`를 직접 정합니다. 자동 예약이나 14일 보존 규칙은 없으며, 기준 시각보다 먼저 탈퇴한 계정만 정리합니다.
+
 OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.3.9 Regular/Bold를 사용합니다. 별도 시스템 폰트 설치 없이 macOS와 Linux에서 같은 폰트로 렌더링하며, PNG는 메모리에서만 생성합니다. 폰트 라이선스는 같은 디렉터리에 포함됩니다.
 
 ## Cloudflare R2 설정
@@ -81,7 +110,7 @@ OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.
 curl --fail-with-body "$API_URL/api/v1/admin/hanbis" \
   -H "x-admin-api-key: $ADMIN_API_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"새 한뷔","address":"서울시 예시 주소","latitude":37.54,"longitude":127.04,"businessDays":[1,2,3,4,5],"businessHours":"평일 11:00~14:00","isClosed":false}'
+  -d '{"name":"새 매장","address":"서울시 예시 주소","latitude":37.54,"longitude":127.04,"businessDays":[1,2,3,4,5],"businessHours":"평일 11:00~14:00","isClosed":false}'
 ```
 
 `businessDays`는 일요일 `0`부터 토요일 `6`까지입니다. `null`은 미확인, 빈 배열은 정기 영업일 없음입니다. 좌표는 두 값을 함께 입력하거나 함께 `null`로 지웁니다. 주소·좌표·영업 정보는 미입력 시 `null`, 폐업 여부는 기본 `false`입니다. 수정은 `PATCH /api/v1/admin/hanbis/:id`, 관리자 목록은 `GET /api/v1/admin/hanbis`입니다.
