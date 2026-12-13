@@ -231,20 +231,22 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     ).toBe(401);
   });
 
-  it('production에서는 미인증 계정의 로그인과 보호 API 접근을 차단한다', async () => {
-    const created = await signup('unverified@example.com');
-    const loginResponse = await login('unverified@example.com');
-    const productionLogin = await request('/api/auth/login', 'POST', {
-      email: 'unverified@example.com',
+  it('production에서도 기존 계정의 로그인·세션·보호 API 접근을 허용한다', async () => {
+    const created = await signup('existing-account@example.com');
+    const productionLogin = await request<AuthResult>('/api/auth/login', 'POST', {
+      email: 'existing-account@example.com',
       password: '테스트Password!123',
     }, { target: productionBase });
     const productionProfile = await request('/api/users/me', 'GET', undefined, {
       target: productionBase,
       token: created.body.tokens.accessToken,
     });
-    expect(loginResponse.status).toBe(200);
-    expect(productionLogin.status).toBe(401);
-    expect(productionProfile.status).toBe(401);
+    const productionRefresh = await request<AuthTokenPair>('/api/auth/refresh', 'POST', {
+      refreshToken: created.body.tokens.refreshToken,
+    }, { target: productionBase });
+    expect(productionLogin.status).toBe(200);
+    expect(productionProfile.status).toBe(200);
+    expect(productionRefresh.status).toBe(200);
   });
 
   it('production에서는 직접 가입 요청을 거부한다', async () => {

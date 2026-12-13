@@ -43,7 +43,6 @@ export class AuthService {
           email,
           nickname: input.nickname.normalize('NFC').trim(),
           passwordHash,
-          emailVerifiedAt: null,
         });
       });
     } catch (error) {
@@ -62,16 +61,16 @@ export class AuthService {
     const email = this.normalizeEmail(emailInput);
     await this.applyRateLimit('login', email, ipAddress, 10, 900, 30, 900);
     const user = await this.users.findByEmail(email);
-    const valid = user && !user.withdrawnAt && (!this.production || user.emailVerifiedAt)
+    const valid = user && !user.withdrawnAt
       ? await this.passwords.verify(user.passwordHash, password)
       : false;
-    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || !valid) {
+    if (!user || user.withdrawnAt || !valid) {
       throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
     }
     const newPasswordHash = this.passwords.needsRehash(user.passwordHash) ? await this.passwords.hash(password) : null;
     const current = await this.database.withTransaction(async () => {
       const locked = await this.users.findById(user.id, true);
-      if (!locked || locked.withdrawnAt || (this.production && !locked.emailVerifiedAt)
+      if (!locked || locked.withdrawnAt
         || locked.securityStamp !== user.securityStamp || locked.passwordHash !== user.passwordHash) {
         throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
       }
@@ -104,7 +103,7 @@ export class AuthService {
     } catch {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
-    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || user.securityStamp !== claims.securityStamp
+    if (!user || user.withdrawnAt || user.securityStamp !== claims.securityStamp
       || !session || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp || session.expiresAt !== claims.expiresAt) {
       throw new UnauthorizedException('인증 갱신이 필요합니다.');
     }

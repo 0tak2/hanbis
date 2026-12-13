@@ -412,12 +412,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "email_verified_at": {
-          "name": "email_verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "security_stamp": {
           "name": "security_stamp",
           "type": "integer",

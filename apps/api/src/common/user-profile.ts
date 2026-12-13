@@ -6,7 +6,6 @@ export function serializeUser(row: UserRow): UserProfile {
     id: row.id.toString(),
     email: row.email,
     nickname: row.nickname,
-    emailVerifiedAt: row.emailVerifiedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }

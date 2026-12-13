@@ -1,7 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
-import type { Configuration } from '../config.js';
 import { UsersRepository } from '../users/users.repository.js';
 import type { AuthenticatedRequest } from './auth-request.js';
 import { authSessionKey, AuthRedisStore } from './auth-redis.store.js';
@@ -9,15 +7,11 @@ import { AuthTokenService } from './auth-token.service.js';
 
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
-  private readonly production: boolean;
-
   constructor(
-    config: ConfigService<Configuration, true>,
     private readonly tokens: AuthTokenService,
     private readonly sessions: AuthRedisStore,
     private readonly users: UsersRepository,
   ) {
-    this.production = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -41,7 +35,7 @@ export class AccessTokenGuard implements CanActivate {
     } catch {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
-    if (!session || !user || user.withdrawnAt || (this.production && !user.emailVerifiedAt)
+    if (!session || !user || user.withdrawnAt
       || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp
       || user.securityStamp !== claims.securityStamp) {
       throw new UnauthorizedException('인증이 필요합니다.');
