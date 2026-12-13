@@ -3,6 +3,18 @@ import { ConfigService } from '@nestjs/config';
 import { createClient } from 'redis';
 import type { Configuration } from '../config.js';
 
+export type AuthPurpose = 'signup';
+
+export interface ChallengeBinding {
+  userId: string | null;
+  authVersion: number | null;
+}
+
+export interface VerificationGrant extends ChallengeBinding {
+  purpose: AuthPurpose;
+  email: string;
+}
+
 export interface AuthSession {
   userId: string;
   securityStamp: number;
@@ -13,6 +25,33 @@ export interface AuthSession {
 export function authSessionKey(sessionId: string): string {
   return `auth:session:${sessionId}`;
 }
+
+const verifyChallengeScript = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return -1 end
+local challenge = cjson.decode(raw)
+if challenge.attempts >= 5 then redis.call('DEL', KEYS[1]); return -2 end
+if challenge.digest ~= ARGV[1] then
+  challenge.attempts = challenge.attempts + 1
+  redis.call('SET', KEYS[1], cjson.encode(challenge), 'KEEPTTL')
+  return 0
+end
+redis.call('DEL', KEYS[1])
+local grant = cjson.decode(ARGV[2])
+grant.userId = challenge.userId
+ grant.authVersion = challenge.authVersion
+redis.call('SET', KEYS[2], cjson.encode(grant), 'EX', ARGV[3], 'NX')
+return 1
+`;
+
+const consumeGrantScript = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return false end
+local grant = cjson.decode(raw)
+if grant.purpose ~= ARGV[1] then return false end
+redis.call('DEL', KEYS[1])
+return raw
+`;
 
 const rotateSessionScript = `
 local raw = redis.call('GET', KEYS[1])
@@ -58,6 +97,35 @@ export class AuthRedisStore implements OnModuleDestroy {
     if (count > limit) {
       throw new Error('RATE_LIMIT');
     }
+  }
+
+  async claimCooldown(key: string, ttlSeconds: number): Promise<boolean> {
+    const result = await this.call(() => this.client.set(key, '1', { EX: ttlSeconds, NX: true }));
+    return result === 'OK';
+  }
+
+  async createChallenge(key: string, digest: string, binding: ChallengeBinding, ttlSeconds: number): Promise<boolean> {
+    const result = await this.call(() => this.client.set(key, JSON.stringify({ digest, ...binding, attempts: 0 }), { EX: ttlSeconds, NX: true }));
+    return result === 'OK';
+  }
+
+  async verifyChallenge(key: string, grantKey: string, digest: string, grant: VerificationGrant, ttlSeconds: number): Promise<'verified' | 'invalid' | 'expired' | 'locked'> {
+    const result = Number(await this.eval(verifyChallengeScript, [key, grantKey], [digest, JSON.stringify(grant), String(ttlSeconds)]));
+    if (result === 1) {
+      return 'verified';
+    }
+    if (result === -1) {
+      return 'expired';
+    }
+    if (result === -2) {
+      return 'locked';
+    }
+    return 'invalid';
+  }
+
+  async consumeGrant(key: string, purpose: AuthPurpose): Promise<VerificationGrant | null> {
+    const raw = await this.eval(consumeGrantScript, [key], [purpose]);
+    return typeof raw === 'string' ? JSON.parse(raw) as VerificationGrant : null;
   }
 
   async createSession(key: string, session: AuthSession): Promise<void> {

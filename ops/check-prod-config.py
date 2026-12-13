@@ -25,13 +25,15 @@ def validate(config):
         raise ValueError("ADMIN_API_KEY는 32자 이상이어야 합니다.")
     if api["NODE_ENV"] != "production":
         raise ValueError("NODE_ENV는 production이어야 합니다.")
-    auth_secrets = [api["AUTH_ACCESS_TOKEN_SECRET"], api["AUTH_REFRESH_TOKEN_SECRET"]]
+    auth_secrets = [api["AUTH_ACCESS_TOKEN_SECRET"], api["AUTH_REFRESH_TOKEN_SECRET"], api["AUTH_CHALLENGE_SECRET"]]
     if any(len(secret) < 32 for secret in auth_secrets):
-        raise ValueError("AUTH_ACCESS_TOKEN_SECRET와 AUTH_REFRESH_TOKEN_SECRET는 각각 32자 이상이어야 합니다.")
+        raise ValueError("AUTH_ACCESS_TOKEN_SECRET, AUTH_REFRESH_TOKEN_SECRET, AUTH_CHALLENGE_SECRET는 각각 32자 이상이어야 합니다.")
     if len(set(auth_secrets)) != len(auth_secrets):
-        raise ValueError("인증 키는 용도별로 서로 달라야 합니다.")
+        raise ValueError("인증 키 세 개는 용도별로 서로 달라야 합니다.")
     if not api["AUTH_ISSUER"] or not api["AUTH_AUDIENCE"]:
         raise ValueError("AUTH_ISSUER와 AUTH_AUDIENCE가 필요합니다.")
+    if not api["RESEND_API_KEY"].startswith("re_") or not api["EMAIL_FROM"]:
+        raise ValueError("RESEND_API_KEY와 EMAIL_FROM이 필요합니다.")
     redis_url = urlsplit(api["REDIS_URL"])
     try:
         redis_port = redis_url.port

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { users, type UserRow } from '../database/schema.js';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 
@@ -13,6 +13,13 @@ export interface RehashPasswordInput {
   id: bigint;
   expectedSecurityStamp: number;
   expectedPasswordHash: string;
+  newPasswordHash: string;
+}
+
+export interface ClaimUnverifiedInput {
+  id: bigint;
+  expectedAuthVersion: number;
+  nickname: string;
   newPasswordHash: string;
 }
 
@@ -46,6 +53,22 @@ export class UsersRepository {
       eq(users.id, input.id),
       eq(users.securityStamp, input.expectedSecurityStamp),
       eq(users.passwordHash, input.expectedPasswordHash),
+      isNull(users.withdrawnAt),
+    )).returning();
+    return row;
+  }
+
+  async claimUnverified(input: ClaimUnverifiedInput): Promise<UserRow | undefined> {
+    const [row] = await this.provider.db.update(users).set({
+      nickname: input.nickname,
+      passwordHash: input.newPasswordHash,
+      emailVerifiedAt: new Date(),
+      authVersion: sql`${users.authVersion} + 1`,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(users.id, input.id),
+      eq(users.authVersion, input.expectedAuthVersion),
+      isNull(users.emailVerifiedAt),
       isNull(users.withdrawnAt),
     )).returning();
     return row;

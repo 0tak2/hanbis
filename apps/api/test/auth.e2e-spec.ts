@@ -1,3 +1,8 @@
+import { AuthEmailService } from '../src/auth/auth-email.service.js';
+import { authSessionKey, AuthRedisStore } from '../src/auth/auth-redis.store.js';
+import { AuthPasswordService } from '../src/auth/auth-password.service.js';
+import { AuthTokenService } from '../src/auth/auth-token.service.js';
+import { UsersRepository } from '../src/users/users.repository.js';
 import { configurationSchema } from '../src/config.js';
 import { AppModule } from '../src/app.module.js';
 import { ConfigService } from '@nestjs/config';
@@ -15,72 +20,63 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { createClient, type RedisClientType } from 'redis';
+import { decodeJwt, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
 import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
-import { UsersService } from '../src/users/users.service.js';
 
-type HttpResponse<T = unknown> = {
-  status: number;
-  body: T;
-  cacheControl: string | null;
-};
+type EmailPurpose = 'signup' | 'password-reset' | 'recovery';
+type SentCode = { email: string; code: string; purpose: EmailPurpose };
 
-const accessSecret =
-  'test-access-token-secret-that-is-at-least-32-characters';
+const adminKey = 'test-admin-key-that-is-at-least-32-characters';
+const origin = 'http://localhost:3000';
+const accessSecret = 'test-access-token-secret-that-is-at-least-32-characters';
 const refreshSecret =
   'test-refresh-token-secret-that-is-at-least-32-characters';
-const issuer = 'hanbis-test';
-const audience = 'hanbis-test-client';
-const origin = 'http://localhost:3000';
 
-describe('사용자 인증 HTTP e2e (layer2)', () => {
+describe('사용자 인증 HTTP e2e', () => {
   let postgres: StartedPostgreSqlContainer;
   let redis: StartedRedisContainer;
   let app: INestApplication;
-  let productionApp: INestApplication;
+  let replicaApp: INestApplication;
   let pool: Pool;
   let redisClient: RedisClientType;
   let base: string;
-  let productionBase: string;
-
-  async function startApp(nodeEnv: 'test' | 'production') {
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(ConfigService)
-      .useValue(
-        new ConfigService(
-          configurationSchema.parse({
-            ...process.env,
-            DATABASE_URL: postgres.getConnectionUri(),
-            REDIS_URL: redis.getConnectionUrl(),
-            AUTH_ACCESS_TOKEN_SECRET: accessSecret,
-            AUTH_REFRESH_TOKEN_SECRET: refreshSecret,
-            AUTH_ISSUER: issuer,
-            AUTH_AUDIENCE: audience,
-            NODE_ENV: nodeEnv,
-          }),
-        ),
-      )
-      .compile();
-    const instance = module.createNestApplication({ logger: false });
-    await instance.listen(0, '127.0.0.1');
-    return { app: instance, base: await instance.getUrl() };
-  }
+  let replicaBase: string;
+  const sentCodes: SentCode[] = [];
+  const emailSender = {
+    sendCode: vi.fn(
+      async (email: string, code: string, purpose: EmailPurpose) => {
+        sentCodes.push({ email, code, purpose });
+      },
+    ),
+  };
 
   async function request<T = unknown>(
     path: string,
     method = 'GET',
     body?: unknown,
-    options: { token?: string; target?: string } = {},
-  ): Promise<HttpResponse<T>> {
-    const headers: Record<string, string> = { Origin: origin };
+    options: {
+      token?: string;
+      requestOrigin?: string | null;
+      admin?: boolean;
+    } = {},
+  ): Promise<{ status: number; body: T; setCookie: string | null; cacheControl: string | null }> {
+    const headers: Record<string, string> = {};
     if (options.token) {
       headers.Authorization = `Bearer ${options.token}`;
+    }
+    if (options.requestOrigin !== null) {
+      headers.Origin = options.requestOrigin ?? origin;
+    }
+    if (options.admin) {
+      headers['x-admin-api-key'] = adminKey;
     }
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    const response = await fetch(`${options.target ?? base}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -88,20 +84,65 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     return {
       status: response.status,
       body: (response.status === 204 ? null : await response.json()) as T,
+      setCookie: response.headers.get('set-cookie'),
       cacheControl: response.headers.get('cache-control'),
     };
   }
 
-  async function signup(email: string, nickname = '테스트 사용자') {
-    return request<AuthResult>('/api/v1/auth/signup', 'POST', {
-      email,
+  async function sendCode(purpose: EmailPurpose, email: string) {
+    const response = await request<{ message: string }>(
+      `/api/auth/${purpose === 'signup' ? 'signup' : purpose}/request`,
+      'POST',
+      { email },
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.message).toEqual(expect.any(String));
+    expect(response.setCookie).toBeNull();
+    const sent = [...sentCodes]
+      .reverse()
+      .find(
+        (item) =>
+          item.email === email.trim().toLowerCase() && item.purpose === purpose,
+      );
+    return { response, code: sent?.code };
+  }
+
+  async function verifyCode(purpose: EmailPurpose, email: string) {
+    const { code } = await sendCode(purpose, email);
+    expect(code).toMatch(/^\d{6}$/);
+    const response = await request<{ verificationToken: string }>(
+      `/api/auth/${purpose === 'signup' ? 'signup' : purpose}/verify`,
+      'POST',
+      { email, code },
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.verificationToken).toEqual(expect.any(String));
+    expect(response.setCookie).toBeNull();
+    return response.body.verificationToken;
+  }
+
+  async function signup(
+    email: string,
+    nickname = '테스트 사용자',
+    password = '테스트Password!123',
+  ) {
+    const verificationToken = await verifyCode('signup', email);
+    return request<AuthResult>('/api/auth/signup/complete', 'POST', {
+      verificationToken,
       nickname,
-      password: '테스트Password!123',
+      password,
     });
   }
 
   async function login(email: string, password = '테스트Password!123') {
-    return request<AuthResult>('/api/v1/auth/login', 'POST', { email, password });
+    return request<AuthResult>('/api/auth/login', 'POST', { email, password });
+  }
+
+  async function clearState() {
+    sentCodes.length = 0;
+    emailSender.sendCode.mockClear();
+    await pool.query('TRUNCATE users RESTART IDENTITY');
+    await redisClient.flushDb();
   }
 
   beforeAll(async () => {
@@ -109,32 +150,62 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
       .withDatabase('hanbis_test')
       .start();
     redis = await new RedisContainer('redis:8.4-alpine').start();
-    pool = new Pool({ connectionString: postgres.getConnectionUri() });
+    const databaseUrl = postgres.getConnectionUri();
+    pool = new Pool({ connectionString: databaseUrl });
     await migrate(drizzle(pool), {
       migrationsFolder: resolve(import.meta.dirname, '../drizzle'),
     });
     redisClient = createClient({ url: redis.getConnectionUrl() });
     await redisClient.connect();
+    const testingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ConfigService)
+      .useValue(
+        new ConfigService(
+          configurationSchema.parse({
+            ...process.env,
+            DATABASE_URL: databaseUrl,
+            REDIS_URL: redis.getConnectionUrl(),
+          }),
+        ),
+      )
+      .overrideProvider(AuthEmailService)
+      .useValue(emailSender)
+      .compile();
+    app = testingModule.createNestApplication({ logger: false });
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
 
-    const testing = await startApp('test');
-    app = testing.app;
-    base = testing.base;
-    const production = await startApp('production');
-    productionApp = production.app;
-    productionBase = production.base;
+    const replicaModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ConfigService)
+      .useValue(
+        new ConfigService(
+          configurationSchema.parse({
+            ...process.env,
+            DATABASE_URL: databaseUrl,
+            REDIS_URL: redis.getConnectionUrl(),
+          }),
+        ),
+      )
+      .overrideProvider(AuthEmailService)
+      .useValue(emailSender)
+      .compile();
+    replicaApp = replicaModule.createNestApplication({ logger: false });
+    await replicaApp.listen(0, '127.0.0.1');
+    replicaBase = await replicaApp.getUrl();
   });
 
-  beforeEach(async () => {
-    await pool.query('TRUNCATE users RESTART IDENTITY');
-    await redisClient.flushDb();
-  });
+  beforeEach(clearState);
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   afterAll(async () => {
-    await productionApp?.close();
+    await replicaApp?.close();
     await app?.close();
     if (redisClient?.isOpen) {
       await redisClient.quit();
@@ -144,173 +215,415 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     await redis?.stop();
   });
 
-  it('개발/test 가입은 JWT 세션을 만들고 내 프로필 API는 인증과 no-store를 요구한다', async () => {
-    const created = await signup(' Test.User@Example.COM ');
-    expect(created.status).toBe(201);
-    expect(created.body.user).toMatchObject({
+  it('메일 주소를 정규화하고 salted PHC 해시와 JWT 쌍을 발급한다', async () => {
+    const response = await signup('  Test.User@Example.COM  ', '테스트 사용자');
+    expect(response.status).toBe(201);
+    expect(response.body.user).toMatchObject({
       email: 'test.user@example.com',
       nickname: '테스트 사용자',
     });
-    expect(created.body.tokens.accessToken).toEqual(expect.any(String));
-    expect(created.body.tokens.refreshToken).toEqual(expect.any(String));
-    expect(created.cacheControl).toContain('no-store');
+    expect(response.body.user.id).toMatch(/^\d+$/);
+    expect(response.body.user.emailVerifiedAt).toEqual(expect.any(String));
+    expect(response.setCookie).toBeNull();
 
-    const profile = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
-      token: created.body.tokens.accessToken,
+    const stored = await pool.query(
+      'SELECT email, password_hash, email_verified_at, auth_version, withdrawn_at FROM users WHERE id = $1',
+      [response.body.user.id],
+    );
+    expect(stored.rows[0]).toMatchObject({
+      email: 'test.user@example.com',
+      withdrawn_at: null,
+    });
+    expect(stored.rows[0].password_hash).toMatch(/^\$argon2id\$/);
+    expect(stored.rows[0].email_verified_at).toBeInstanceOf(Date);
+
+    const second = await signup('second@example.com');
+    const secondHash = (
+      await pool.query('SELECT password_hash FROM users WHERE id = $1', [
+        second.body.user.id,
+      ])
+    ).rows[0].password_hash;
+    expect(secondHash).not.toBe(stored.rows[0].password_hash);
+
+    const access = decodeJwt(response.body.tokens.accessToken);
+    const refresh = decodeJwt(response.body.tokens.refreshToken);
+    expect(decodeProtectedHeader(response.body.tokens.accessToken).alg).toBe(
+      'HS256',
+    );
+    expect(decodeProtectedHeader(response.body.tokens.refreshToken).alg).toBe(
+      'HS256',
+    );
+    expect(
+      (
+        await jwtVerify(
+          response.body.tokens.accessToken,
+          new TextEncoder().encode(accessSecret),
+          {
+            algorithms: ['HS256'],
+            issuer: 'hanbis-test',
+            audience: 'hanbis-test-client',
+          },
+        )
+      ).payload,
+    ).toMatchObject({ type: 'access' });
+    expect(
+      (
+        await jwtVerify(
+          response.body.tokens.refreshToken,
+          new TextEncoder().encode(refreshSecret),
+          {
+            algorithms: ['HS256'],
+            issuer: 'hanbis-test',
+            audience: 'hanbis-test-client',
+          },
+        )
+      ).payload,
+    ).toMatchObject({ type: 'refresh' });
+    expect(access).toMatchObject({
+      iss: 'hanbis-test',
+      aud: 'hanbis-test-client',
+      sub: response.body.user.id,
+      type: 'access',
+    });
+    expect(refresh).toMatchObject({
+      iss: 'hanbis-test',
+      aud: 'hanbis-test-client',
+      sub: response.body.user.id,
+      type: 'refresh',
+      sid: access.sid,
+    });
+    expect(access.exp! - access.iat!).toBe(300);
+    expect(refresh.exp! - refresh.iat!).toBe(604800);
+    expect(access.sid).toEqual(expect.any(String));
+    expect(access.jti).not.toBe(refresh.jti);
+  });
+
+
+  it('만료됐거나 서명 설정이 맞지 않는 access JWT를 거부한다', async () => {
+    const loggedIn = await signup('jwt-check@example.com');
+    const payload = decodeJwt(loggedIn.body.tokens.accessToken);
+    const now = Math.floor(Date.now() / 1000);
+    const token = (options: {
+      issuer?: string;
+      audience?: string;
+      secret?: string;
+      exp?: number;
+    }) =>
+      new SignJWT({ type: 'access', sid: payload.sid, ver: payload.ver })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuer(options.issuer ?? 'hanbis-test')
+        .setAudience(options.audience ?? 'hanbis-test-client')
+        .setSubject(payload.sub!)
+        .setJti(`invalid-${randomUUID()}`)
+        .setIssuedAt(options.exp ? now - 600 : now)
+        .setExpirationTime(options.exp ?? now + 120)
+        .sign(new TextEncoder().encode(options.secret ?? accessSecret));
+    const expired = await token({ exp: now - 300 });
+    const wrongIssuer = await token({ issuer: 'another-issuer' });
+    const wrongAudience = await token({ audience: 'another-client' });
+    const wrongKey = await token({
+      secret: 'incorrect-access-secret-that-is-long-enough',
+    });
+
+    for (const accessToken of [expired, wrongIssuer, wrongAudience, wrongKey]) {
+      expect(
+        (
+          await request('/api/users/me', 'GET', undefined, {
+            token: accessToken,
+          })
+        ).status,
+      ).toBe(401);
+    }
+  });
+
+
+  it('로그인은 실패 사유를 감추고 사용자 프로필을 인증 토큰으로 읽는다', async () => {
+    const created = await signup('known@example.com');
+    const unknown = await login('unknown@example.com', 'wrong-password!123');
+    const wrong = await login('known@example.com', 'wrong-password!123');
+    expect(unknown.status).toBe(401);
+    expect(wrong.status).toBe(401);
+    expect(unknown.cacheControl).toContain('no-store');
+    expect(wrong.cacheControl).toContain('no-store');
+    expect(unknown.body).toEqual(wrong.body);
+
+    const loggedIn = await login('KNOWN@example.com');
+    expect(loggedIn.status).toBe(200);
+    expect(loggedIn.cacheControl).toContain('no-store');
+    expect(loggedIn.body.tokens.accessToken).toEqual(expect.any(String));
+    expect(loggedIn.setCookie).toBeNull();
+    const profile = await request('/api/users/me', 'GET', undefined, {
+      token: loggedIn.body.tokens.accessToken,
     });
     expect(profile.status).toBe(200);
     expect(profile.cacheControl).toContain('no-store');
     expect(profile.body).toMatchObject({
       id: created.body.user.id,
-      email: 'test.user@example.com',
+      email: 'known@example.com',
       nickname: '테스트 사용자',
     });
-
-    const unauthorized = await request(`/api/v1/users/${created.body.user.id}`);
+    const unauthorized = await request('/api/users/me');
     expect(unauthorized.status).toBe(401);
     expect(unauthorized.cacheControl).toContain('no-store');
-    const publicMenus = await request('/api/v1/hanbis?date=2026-12-12');
+    const publicMenus = await request('/api/hanbis?date=2026-12-12');
     expect(publicMenus.cacheControl).toBeNull();
   });
 
-  it('프로필 경로 ID는 유효한 bigint이고 본인 계정만 조회하며 실패 응답도 no-store로 처리한다', async () => {
-    const first = await signup('profile-owner@example.com');
-    const second = await signup('profile-other@example.com');
-    const getProfile = vi.spyOn(app.get(UsersService), 'getProfile');
 
-    const own = await request(`/api/v1/users/${first.body.user.id}`, 'GET', undefined, {
-      token: first.body.tokens.accessToken,
-    });
-    expect(own.status).toBe(200);
-    expect(own.cacheControl).toContain('no-store');
-
-    const other = await request(`/api/v1/users/${second.body.user.id}`, 'GET', undefined, {
-      token: first.body.tokens.accessToken,
-    });
-    expect(other.status).toBe(403);
-    expect(other.cacheControl).toContain('no-store');
-    expect(getProfile).toHaveBeenCalledTimes(1);
-
-    const malformed = await request('/api/v1/users/9223372036854775808', 'GET', undefined, {
-      token: first.body.tokens.accessToken,
-    });
-    expect(malformed.status).toBe(400);
-    expect(malformed.cacheControl).toContain('no-store');
-    expect(getProfile).toHaveBeenCalledTimes(1);
-
-    const unauthenticated = await request('/api/v1/users/not-an-id');
-    expect(unauthenticated.status).toBe(401);
-    expect(unauthenticated.cacheControl).toContain('no-store');
-
-    const unversioned = await fetch(`${base}/api/users/1`, {
-      headers: { Authorization: `Bearer ${first.body.tokens.accessToken}` },
-    });
-    expect(unversioned.status).toBe(404);
+  it('회원가입 요청과 verify 응답은 등록 여부를 드러내지 않는다', async () => {
+    await signup('present@example.com');
+    const oldCode = sentCodes.find(
+      (item) =>
+        item.email === 'present@example.com' && item.purpose === 'signup',
+    )!.code;
+    await redisClient.flushDb();
+    const known = await sendCode('signup', 'present@example.com');
+    const unknown = await sendCode('signup', 'missing@example.com');
+    expect(known.response.body).toEqual(unknown.response.body);
+    const existingWrongCode = oldCode === '000000' ? '000001' : '000000';
+    const unknownWrongCode = unknown.code === '000000' ? '000001' : '000000';
+    const existingVerification = await request(
+      '/api/auth/signup/verify',
+      'POST',
+      { email: 'present@example.com', code: existingWrongCode },
+    );
+    const unknownVerification = await request(
+      '/api/auth/signup/verify',
+      'POST',
+      { email: 'missing@example.com', code: unknownWrongCode },
+    );
+    expect(existingVerification.status).toBe(unknownVerification.status);
+    expect(existingVerification.body).toEqual(unknownVerification.body);
+    expect(
+      (
+        await pool.query('SELECT id FROM users WHERE email = $1', [
+          'present@example.com',
+        ])
+      ).rows,
+    ).toHaveLength(1);
+    expect(
+      (
+        await pool.query('SELECT id FROM users WHERE email = $1', [
+          'missing@example.com',
+        ])
+      ).rows,
+    ).toHaveLength(0);
   });
 
-  it('로그인은 계정 존재 여부를 숨기고 정규화한 이메일을 받는다', async () => {
-    await signup('known@example.com');
-    const unknown = await login('missing@example.com', 'wrong-password!123');
-    const wrong = await login('known@example.com', 'wrong-password!123');
-    expect(unknown.status).toBe(401);
-    expect(wrong.status).toBe(401);
-    expect(unknown.body).toEqual(wrong.body);
 
-    const loggedIn = await login('KNOWN@example.com');
-    expect(loggedIn.status).toBe(200);
-    expect(loggedIn.body.tokens.accessToken).toEqual(expect.any(String));
-    expect(loggedIn.body.tokens.refreshToken).toEqual(expect.any(String));
+  it('인증 코드 오류 다섯 번 뒤에는 같은 코드를 사용할 수 없다', async () => {
+    await sendCode('signup', 'locked@example.com');
+    const correctCode = sentCodes[0].code;
+    const wrongCode = correctCode === '000000' ? '000001' : '000000';
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await request('/api/auth/signup/verify', 'POST', {
+        email: 'locked@example.com',
+        code: wrongCode,
+      });
+    }
+    const locked = await request('/api/auth/signup/verify', 'POST', {
+      email: 'locked@example.com',
+      code: correctCode,
+    });
+    expect(locked.status).toBe(400);
+    expect((await pool.query('SELECT * FROM users')).rows).toHaveLength(0);
   });
 
-  it('refresh 회전은 이전 토큰 재사용을 거부하고 새 세션도 폐기한다', async () => {
-    const created = await signup('refresh@example.com');
-    const rotated = await request<AuthTokenPair>('/api/v1/auth/refresh', 'POST', {
-      refreshToken: created.body.tokens.refreshToken,
+
+  it('refresh 회전 후 이전 토큰 재사용은 해당 세션을 폐기한다', async () => {
+    const loggedIn = await signup('rotate@example.com');
+    const rotated = await request<AuthTokenPair>('/api/auth/refresh', 'POST', {
+      refreshToken: loggedIn.body.tokens.refreshToken,
     });
     expect(rotated.status).toBe(200);
     expect(rotated.body.refreshToken).not.toBe(
-      created.body.tokens.refreshToken,
+      loggedIn.body.tokens.refreshToken,
     );
-
-    const replay = await request('/api/v1/auth/refresh', 'POST', {
-      refreshToken: created.body.tokens.refreshToken,
+    const reused = await request('/api/auth/refresh', 'POST', {
+      refreshToken: loggedIn.body.tokens.refreshToken,
     });
-    expect(replay.status).toBe(401);
-    const revoked = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
-      token: rotated.body.accessToken,
-    });
-    expect(revoked.status).toBe(401);
-  });
-
-  it('logout은 access·refresh 세션을 폐기하고 access 토큰을 refresh로 거부한다', async () => {
-    const created = await signup('logout@example.com');
-    const accessAsRefresh = await request('/api/v1/auth/refresh', 'POST', {
-      refreshToken: created.body.tokens.accessToken,
-    });
-    expect(accessAsRefresh.status).toBe(401);
-
-    const loggedOut = await request(
-      '/api/v1/auth/logout',
-      'POST',
-      undefined,
-      { token: created.body.tokens.accessToken },
-    );
-    expect(loggedOut.status).toBe(204);
+    expect(reused.status).toBe(401);
     expect(
       (
-        await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
-          token: created.body.tokens.accessToken,
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await request('/api/v1/auth/refresh', 'POST', {
-          refreshToken: created.body.tokens.refreshToken,
+        await request('/api/users/me', 'GET', undefined, {
+          token: rotated.body.accessToken,
         })
       ).status,
     ).toBe(401);
   });
 
-  it('production에서도 기존 계정의 로그인·세션·보호 API 접근을 허용한다', async () => {
-    const created = await signup('existing-account@example.com');
-    const productionLogin = await request<AuthResult>('/api/v1/auth/login', 'POST', {
-      email: 'existing-account@example.com',
-      password: '테스트Password!123',
-    }, { target: productionBase });
-    const productionProfile = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
-      target: productionBase,
-      token: created.body.tokens.accessToken,
-    });
-    const productionRefresh = await request<AuthTokenPair>('/api/v1/auth/refresh', 'POST', {
-      refreshToken: created.body.tokens.refreshToken,
-    }, { target: productionBase });
-    expect(productionLogin.status).toBe(200);
-    expect(productionProfile.status).toBe(200);
-    expect(productionRefresh.status).toBe(200);
+
+  it('동시 refresh 요청은 하나만 회전하고 재사용 감지 시 새 토큰도 폐기한다', async () => {
+    const loggedIn = await signup('parallel-refresh@example.com');
+    const refresh = () =>
+      request<AuthTokenPair>('/api/auth/refresh', 'POST', {
+        refreshToken: loggedIn.body.tokens.refreshToken,
+      });
+    const results = await Promise.all([refresh(), refresh()]);
+    expect(
+      results
+        .map((result) => result.status)
+        .sort((left, right) => left - right),
+    ).toEqual([200, 401]);
+    const winner = results.find((result) => result.status === 200)!;
+    expect(
+      (
+        await request('/api/users/me', 'GET', undefined, {
+          token: winner.body.accessToken,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request('/api/auth/refresh', 'POST', {
+          refreshToken: winner.body.refreshToken,
+        })
+      ).status,
+    ).toBe(401);
   });
 
-  it('production에서도 기본 가입이 성공하고 계정·세션을 사용할 수 있다', async () => {
-    const email = 'production-signup@example.com';
-    const response = await request<AuthResult>(
-      '/api/v1/auth/signup',
+
+  it('access 토큰은 refresh 용도로 쓸 수 없고 로그아웃은 Redis 세션을 폐기한다', async () => {
+    const loggedIn = await signup('logout@example.com');
+    expect(
+      (
+        await request('/api/auth/refresh', 'POST', {
+          refreshToken: loggedIn.body.tokens.accessToken,
+        })
+      ).status,
+    ).toBe(401);
+    const logout = await request('/api/auth/logout', 'POST', undefined, {
+      token: loggedIn.body.tokens.accessToken,
+    });
+    expect(logout.status).toBe(204);
+    expect(
+      (
+        await request('/api/users/me', 'GET', undefined, {
+          token: loggedIn.body.tokens.accessToken,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request('/api/auth/refresh', 'POST', {
+          refreshToken: loggedIn.body.tokens.refreshToken,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request('/api/users/me', 'GET', undefined, {
+          token: loggedIn.body.tokens.refreshToken,
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+
+  it('다른 API 인스턴스도 Redis 로그아웃 상태를 반영한다', async () => {
+    const loggedIn = await signup('replica@example.com');
+    const headers = {
+      Authorization: `Bearer ${loggedIn.body.tokens.accessToken}`,
+    };
+    const before = await fetch(`${replicaBase}/api/users/me`, { headers });
+    expect(before.status).toBe(200);
+
+    expect(
+      (
+        await request('/api/auth/logout', 'POST', undefined, {
+          token: loggedIn.body.tokens.accessToken,
+        })
+      ).status,
+    ).toBe(204);
+    const after = await fetch(`${replicaBase}/api/users/me`, { headers });
+    expect(after.status).toBe(401);
+  });
+
+
+  it('메일 전송 장애에도 회원가입 요청의 일반 응답을 유지한다', async () => {
+    const baseline = await request<{ message: string }>(
+      '/api/auth/signup/request',
       'POST',
-      {
-        email,
-        nickname: '운영 가입 확인',
-        password: '테스트Password!123',
-      },
-      { target: productionBase },
+      { email: 'mail-baseline@example.com' },
     );
+    sentCodes.length = 0;
+    emailSender.sendCode.mockRejectedValueOnce(new Error('Resend unavailable'));
+    const response = await request<{ message: string }>(
+      '/api/auth/signup/request',
+      'POST',
+      { email: 'mail-failure@example.com' },
+    );
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(baseline.body);
+    expect(sentCodes).toHaveLength(0);
+  });
+
+
+  it('Redis 또는 사용자 저장소 장애 때 인증을 실패시키고 공개 식단 조회는 유지한다', async () => {
+    const loggedIn = await signup('storage-failure@example.com');
+    vi.spyOn(app.get(AuthRedisStore), 'getSession').mockRejectedValue(
+      new Error('REDIS_UNAVAILABLE'),
+    );
+    expect(
+      (
+        await request('/api/users/me', 'GET', undefined, {
+          token: loggedIn.body.tokens.accessToken,
+        })
+      ).status,
+    ).toBe(503);
+    expect((await request('/api/hanbis?date=2026-12-12')).status).toBe(200);
+
+    vi.restoreAllMocks();
+    vi.spyOn(app.get(UsersRepository), 'findById').mockRejectedValue(
+      new Error('DATABASE_UNAVAILABLE'),
+    );
+    expect(
+      (
+        await request('/api/users/me', 'GET', undefined, {
+          token: loggedIn.body.tokens.accessToken,
+        })
+      ).status,
+    ).toBe(503);
+  });
+
+  it('미인증 개발 계정은 이메일 인증 뒤 같은 계정을 reclaim하고 이전 토큰을 거부한다', async () => {
+    const email = 'legacy-dev@example.com';
+    const oldHash = await app.get(AuthPasswordService).hash('기존비밀번호123456');
+    const legacy = await pool.query(
+      `INSERT INTO users (email, nickname, password_hash, auth_version)
+       VALUES ($1, $2, $3, 0) RETURNING id`,
+      [email, '개발 계정', oldHash],
+    );
+    const userId = legacy.rows[0].id.toString();
+    const tokenService = app.get(AuthTokenService);
+    const sessionId = tokenService.newSessionId();
+    const refreshJti = tokenService.newTokenId();
+    const now = Date.now();
+    const expiresAt = Math.floor((now + 7 * 24 * 60 * 60_000) / 1000) * 1000;
+    await app.get(AuthRedisStore).createSession(authSessionKey(sessionId), {
+      userId, authVersion: 0, refreshJti, expiresAt,
+    });
+    const oldAccess = await tokenService.signAccess({ id: BigInt(userId), authVersion: 0 }, sessionId, tokenService.newTokenId(), now);
+    const oldRefresh = await tokenService.signRefresh({ id: BigInt(userId), authVersion: 0 }, sessionId, refreshJti, expiresAt, now);
+
+    const response = await signup(email, '인증된 사용자', '새로운Password!12345');
+
     expect(response.status).toBe(201);
-    expect(response.body.tokens.accessToken).toEqual(expect.any(String));
-    expect(response.body.tokens.refreshToken).toEqual(expect.any(String));
-    const stored = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    expect(response.body.user).toMatchObject({ id: userId, email, nickname: '인증된 사용자' });
+    expect(response.body.user.emailVerifiedAt).toEqual(expect.any(String));
+    expect((await request('/api/users/me', 'GET', undefined, { token: oldAccess.token })).status).toBe(401);
+    expect((await request('/api/auth/refresh', 'POST', { refreshToken: oldRefresh.token })).status).toBe(401);
+    const stored = await pool.query(
+      'SELECT id, nickname, password_hash, email_verified_at, auth_version FROM users WHERE email = $1',
+      [email],
+    );
     expect(stored.rows).toHaveLength(1);
-    const profile = await request(`/api/v1/users/${response.body.user.id}`, 'GET', undefined, {
-      target: productionBase,
-      token: response.body.tokens.accessToken,
-    });
-    expect(profile.status).toBe(200);
+    expect(stored.rows[0].id.toString()).toBe(userId);
+    expect(stored.rows[0].nickname).toBe('인증된 사용자');
+    expect(stored.rows[0].password_hash).toMatch(/^\$argon2id\$/);
+    expect(stored.rows[0].password_hash).not.toBe(oldHash);
+    expect(stored.rows[0].email_verified_at).toBeInstanceOf(Date);
+    expect(stored.rows[0].auth_version).toBe(1);
   });
+
 });

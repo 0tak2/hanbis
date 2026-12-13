@@ -24,7 +24,8 @@ pnpm --filter @hanbis/api start:prod
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/auth` | 관리자 인증 가드와 인증 모듈 |
+| `src/auth` | 사용자 이메일 인증, 토큰·세션과 관리자 인증 |
+| `src/users` | 사용자 프로필, 저장소와 계정 관리 |
 | `src/database` | Drizzle 스키마·연결·ALS 트랜잭션 |
 | `src/hanbis` | 매장 조회·등록·수정 |
 | `src/menus` | 날짜별 식단 조회·등록·삭제 |
@@ -53,16 +54,16 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/v1/auth/signup` | 이메일·비밀번호 기본 가입 |
-| `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
-| `POST /api/v1/auth/refresh` | refresh token 회전 |
-| `POST /api/v1/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
-| `GET /api/v1/users/:id` | 경로 사용자 ID가 인증된 사용자와 일치할 때 프로필 조회 |
+| `POST /api/auth/signup/request` | 가입 인증 코드 요청 |
+| `POST /api/auth/signup/verify` | 코드 검증 및 5분 가입 검증 토큰 발급 |
+| `POST /api/auth/signup/complete` | 검증 토큰, 닉네임, 비밀번호로 가입 완료 |
+| `POST /api/auth/login` | 이메일·비밀번호 로그인 |
+| `POST /api/auth/refresh` | refresh token 회전 |
+| `POST /api/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
+| `GET /api/users/me` | 인증 사용자 프로필 조회 |
 
-애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며, 로그인 사용자가 경로의 ID와 다르면 프로필 조회를 거부합니다.
-
-기본 가입과 기존 계정의 로그인, 토큰 갱신 및 보호 API 접근은 `NODE_ENV`와 관계없이 동일하게 처리합니다.
+가입 코드 요청은 계정 존재 여부와 관계없이 같은 응답을 돌려줍니다. 신규 이메일은 인증 후 계정을 만들고, 개발 중 직접 생성된 미인증 활성 계정은 이메일 인증 토큰과 새 닉네임·비밀번호를 제출하면 같은 계정으로 승계합니다. 검증된 계정이나 탈퇴 계정은 재가입을 허용하지 않습니다. 승계 과정에서 보안 스탬프 값을 올려 기존 access·refresh 토큰을 거부합니다.
 
 토큰에는 발급 당시 계정 상태를 나타내는 보안 스탬프를 서명하며, 요청 때 DB·세션 값과 비교해 상태 변경 후 기존 토큰을 거부합니다.
 
-비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 로그아웃과 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.
+비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 Redis에서 HMAC digest로 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.

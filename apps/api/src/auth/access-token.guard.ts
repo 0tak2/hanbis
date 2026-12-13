@@ -35,9 +35,15 @@ export class AccessTokenGuard implements CanActivate {
     } catch {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
-    if (!session || !user || user.withdrawnAt
+<<<<<<< HEAD
+    if (!session || !user || user.withdrawnAt || (this.production && !user.emailVerifiedAt)
       || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp
       || user.securityStamp !== claims.securityStamp) {
+=======
+    if (!session || !user || user.withdrawnAt || !user.emailVerifiedAt
+      || session.userId !== claims.userId || session.authVersion !== claims.authVersion
+      || user.authVersion !== claims.authVersion) {
+>>>>>>> 6630ada (feat: 이메일 인증 가입과 미인증 계정 승계 추가)
       throw new UnauthorizedException('인증이 필요합니다.');
     }
     request.auth = { userId: claims.userId, securityStamp: claims.securityStamp, sessionId: claims.sessionId };
