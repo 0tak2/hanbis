@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
-import type { Configuration } from '../config.js';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import type { UserRow } from '../database/schema.js';
 import { UsersRepository } from '../users/users.repository.js';
@@ -13,23 +11,16 @@ import { AuthTokenService } from './auth-token.service.js';
 
 @Injectable()
 export class AuthService {
-  private readonly production: boolean;
-
   constructor(
-    config: ConfigService<Configuration, true>,
     private readonly database: DrizzleDbProvider,
     private readonly users: UsersRepository,
     private readonly passwords: AuthPasswordService,
     private readonly sessions: AuthRedisStore,
     private readonly tokens: AuthTokenService,
   ) {
-    this.production = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
   async signup(input: { email: string; nickname: string; password: string }, ipAddress: string): Promise<AuthResult> {
-    if (this.production) {
-      throw new BadRequestException('현재 가입을 사용할 수 없습니다.');
-    }
     const email = this.normalizeEmail(input.email);
     await this.applyRateLimit('signup', email, ipAddress, 5, 900, 20, 900);
     const passwordHash = await this.passwords.hash(input.password);

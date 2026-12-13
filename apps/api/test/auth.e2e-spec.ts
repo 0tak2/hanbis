@@ -249,24 +249,27 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     expect(productionRefresh.status).toBe(200);
   });
 
-  it('production에서는 직접 가입 요청을 거부한다', async () => {
-    const response = await request(
+  it('production에서도 기본 가입이 성공하고 계정·세션을 사용할 수 있다', async () => {
+    const email = 'production-signup@example.com';
+    const response = await request<AuthResult>(
       '/api/auth/signup',
       'POST',
       {
-        email: 'production-block@example.com',
-        nickname: '가입 차단 확인',
+        email,
+        nickname: '운영 가입 확인',
         password: '테스트Password!123',
       },
       { target: productionBase },
     );
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(
-      (
-        await pool.query('SELECT id FROM users WHERE email = $1', [
-          'production-block@example.com',
-        ])
-      ).rows,
-    ).toHaveLength(0);
+    expect(response.status).toBe(201);
+    expect(response.body.tokens.accessToken).toEqual(expect.any(String));
+    expect(response.body.tokens.refreshToken).toEqual(expect.any(String));
+    const stored = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    expect(stored.rows).toHaveLength(1);
+    const profile = await request('/api/users/me', 'GET', undefined, {
+      target: productionBase,
+      token: response.body.tokens.accessToken,
+    });
+    expect(profile.status).toBe(200);
   });
 });

@@ -53,13 +53,13 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/auth/signup` | 개발·테스트 환경의 임시 직접 가입 |
+| `POST /api/auth/signup` | 이메일·비밀번호 기본 가입 |
 | `POST /api/auth/login` | 이메일·비밀번호 로그인 |
 | `POST /api/auth/refresh` | refresh token 회전 |
 | `POST /api/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
 | `GET /api/users/me` | 인증 사용자 프로필 조회 |
 
-직접 가입은 개발·테스트 환경에서만 허용합니다. 운영 환경에서는 가입이 차단되지만 기존 계정의 로그인, 토큰 갱신과 보호 API 접근은 환경에 관계없이 동일한 세션 검증을 거칩니다.
+기본 가입과 기존 계정의 로그인, 토큰 갱신 및 보호 API 접근은 `NODE_ENV`와 관계없이 동일하게 처리합니다.
 
 토큰에는 발급 당시 계정 상태를 나타내는 보안 스탬프를 서명하며, 요청 때 DB·세션 값과 비교해 상태 변경 후 기존 토큰을 거부합니다.
 
