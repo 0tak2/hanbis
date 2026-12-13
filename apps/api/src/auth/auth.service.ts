@@ -43,7 +43,7 @@ export class AuthService {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
     const user = await this.users.findByEmail(email);
-    const shouldSend = !user || (!user.emailVerifiedAt && !user.withdrawnAt);
+    const shouldSend = !user;
     if (shouldSend) {
       const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
       const emailHash = this.hashKey(email);
@@ -51,7 +51,7 @@ export class AuthService {
         const stored = await this.sessions.createChallenge(
           `auth:challenge:signup:${emailHash}`,
           this.challengeDigest(email, code),
-          user ? { userId: user.id.toString(), securityStamp: user.securityStamp } : { userId: null, securityStamp: null },
+          { userId: null, securityStamp: null },
           600,
         );
         if (stored) {
@@ -89,9 +89,7 @@ export class AuthService {
 
   async completeSignup(input: { verificationToken: string; nickname: string; password: string }): Promise<AuthResult> {
     const grant = await this.consumeSignupGrant(input.verificationToken);
-    const grantUserId = grant.userId;
-    const grantSecurityStamp = grant.securityStamp;
-    if ((grantUserId === null) !== (grantSecurityStamp === null)) {
+    if (grant.userId !== null || grant.securityStamp !== null) {
       throw new BadRequestException('인증을 다시 진행해 주세요.');
     }
     const passwordHash = await this.passwords.hash(input.password);
@@ -99,26 +97,10 @@ export class AuthService {
     let user: UserRow;
     try {
       user = await this.database.withTransaction(async () => {
-        if (grantUserId === null && grantSecurityStamp === null) {
-          if (await this.users.findByEmail(grant.email, true)) {
-            throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
-          }
-          return this.users.create({ email: grant.email, nickname, passwordHash, emailVerifiedAt: new Date() });
+        if (await this.users.findByEmail(grant.email, true)) {
+          throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
         }
-        const existing = await this.users.findById(BigInt(grantUserId!), true);
-        if (!existing || existing.email !== grant.email || existing.securityStamp !== grantSecurityStamp || existing.emailVerifiedAt || existing.withdrawnAt) {
-          throw new BadRequestException('인증을 다시 진행해 주세요.');
-        }
-        const reclaimed = await this.users.claimUnverified({
-          id: existing.id,
-          expectedSecurityStamp: grantSecurityStamp!,
-          nickname,
-          newPasswordHash: passwordHash,
-        });
-        if (!reclaimed) {
-          throw new BadRequestException('인증을 다시 진행해 주세요.');
-        }
-        return reclaimed;
+        return this.users.create({ email: grant.email, nickname, passwordHash, emailVerifiedAt: new Date() });
       });
     } catch (error) {
       if (error instanceof ConflictException || error instanceof BadRequestException) {

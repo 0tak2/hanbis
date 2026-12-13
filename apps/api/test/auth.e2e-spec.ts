@@ -61,6 +61,7 @@ describe('사용자 인증 HTTP e2e', () => {
       token?: string;
       requestOrigin?: string | null;
       admin?: boolean;
+      target?: string;
     } = {},
   ): Promise<{ status: number; body: T; setCookie: string | null; cacheControl: string | null }> {
     const headers: Record<string, string> = {};
@@ -76,7 +77,7 @@ describe('사용자 인증 HTTP e2e', () => {
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    const response = await fetch(`${base}${path}`, {
+    const response = await fetch(`${options.target ?? base}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -187,6 +188,7 @@ describe('사용자 인증 HTTP e2e', () => {
             ...process.env,
             DATABASE_URL: databaseUrl,
             REDIS_URL: redis.getConnectionUrl(),
+            NODE_ENV: 'production',
           }),
         ),
       )
@@ -348,7 +350,12 @@ describe('사용자 인증 HTTP e2e', () => {
     expect(unknown.body).toEqual(wrong.body);
 
     const loggedIn = await login('KNOWN@example.com');
+    const productionLogin = await request<AuthResult>('/api/auth/login', 'POST', {
+      email: 'KNOWN@example.com',
+      password: '테스트Password!123',
+    }, { target: replicaBase });
     expect(loggedIn.status).toBe(200);
+    expect(productionLogin.status).toBe(200);
     expect(loggedIn.cacheControl).toContain('no-store');
     expect(loggedIn.body.tokens.accessToken).toEqual(expect.any(String));
     expect(loggedIn.setCookie).toBeNull();
@@ -586,15 +593,15 @@ describe('사용자 인증 HTTP e2e', () => {
     ).toBe(503);
   });
 
-  it('미인증 개발 계정은 이메일 인증 뒤 같은 계정을 reclaim하고 이전 토큰을 거부한다', async () => {
-    const email = 'legacy-dev@example.com';
-    const oldHash = await app.get(AuthPasswordService).hash('기존비밀번호123456');
-    const legacy = await pool.query(
-      `INSERT INTO users (email, nickname, password_hash, security_stamp)
-       VALUES ($1, $2, $3, 0) RETURNING id`,
-      [email, '개발 계정', oldHash],
+  it('모든 환경에서 이메일 소유권 확인 전 계정은 로그인·갱신·보호 API를 거부한다', async () => {
+    const email = 'unverified@example.com';
+    const passwordHash = await app.get(AuthPasswordService).hash('테스트Password!123');
+    const inserted = await pool.query(
+      `INSERT INTO users (email, nickname, password_hash)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [email, '미확인 계정', passwordHash],
     );
-    const userId = legacy.rows[0].id.toString();
+    const userId = inserted.rows[0].id.toString();
     const tokenService = app.get(AuthTokenService);
     const sessionId = tokenService.newSessionId();
     const refreshJti = tokenService.newTokenId();
@@ -603,27 +610,29 @@ describe('사용자 인증 HTTP e2e', () => {
     await app.get(AuthRedisStore).createSession(authSessionKey(sessionId), {
       userId, securityStamp: 0, refreshJti, expiresAt,
     });
-    const oldAccess = await tokenService.signAccess({ id: BigInt(userId), securityStamp: 0 }, sessionId, tokenService.newTokenId(), now);
-    const oldRefresh = await tokenService.signRefresh({ id: BigInt(userId), securityStamp: 0 }, sessionId, refreshJti, expiresAt, now);
+    const access = await tokenService.signAccess({ id: BigInt(userId), securityStamp: 0 }, sessionId, tokenService.newTokenId(), now);
+    const refresh = await tokenService.signRefresh({ id: BigInt(userId), securityStamp: 0 }, sessionId, refreshJti, expiresAt, now);
 
-    const response = await signup(email, '인증된 사용자', '새로운Password!12345');
+    const signupRequest = await request('/api/auth/signup/request', 'POST', { email });
+    const testLogin = await login(email);
+    const productionLogin = await request('/api/auth/login', 'POST', {
+      email,
+      password: '테스트Password!123',
+    }, { target: replicaBase });
+    const testProfile = await request('/api/users/me', 'GET', undefined, { token: access.token });
+    const productionProfile = await request('/api/users/me', 'GET', undefined, { token: access.token, target: replicaBase });
+    const testRefresh = await request('/api/auth/refresh', 'POST', { refreshToken: refresh.token });
+    const productionRefresh = await request('/api/auth/refresh', 'POST', { refreshToken: refresh.token }, { target: replicaBase });
 
-    expect(response.status).toBe(201);
-    expect(response.body.user).toMatchObject({ id: userId, email, nickname: '인증된 사용자' });
-    expect(response.body.user.emailVerifiedAt).toEqual(expect.any(String));
-    expect((await request('/api/users/me', 'GET', undefined, { token: oldAccess.token })).status).toBe(401);
-    expect((await request('/api/auth/refresh', 'POST', { refreshToken: oldRefresh.token })).status).toBe(401);
-    const stored = await pool.query(
-      'SELECT id, nickname, password_hash, email_verified_at, security_stamp FROM users WHERE email = $1',
-      [email],
-    );
-    expect(stored.rows).toHaveLength(1);
-    expect(stored.rows[0].id.toString()).toBe(userId);
-    expect(stored.rows[0].nickname).toBe('인증된 사용자');
-    expect(stored.rows[0].password_hash).toMatch(/^\$argon2id\$/);
-    expect(stored.rows[0].password_hash).not.toBe(oldHash);
-    expect(stored.rows[0].email_verified_at).toBeInstanceOf(Date);
-    expect(stored.rows[0].security_stamp).toBe(1);
+    expect(signupRequest.status).toBe(200);
+    expect(emailSender.sendCode).not.toHaveBeenCalled();
+    expect(testLogin.status).toBe(401);
+    expect(productionLogin.status).toBe(401);
+    expect(testProfile.status).toBe(401);
+    expect(productionProfile.status).toBe(401);
+    expect(testRefresh.status).toBe(401);
+    expect(productionRefresh.status).toBe(401);
+    expect((await pool.query('SELECT email_verified_at FROM users WHERE id = $1', [userId])).rows[0].email_verified_at).toBeNull();
   });
 
 });

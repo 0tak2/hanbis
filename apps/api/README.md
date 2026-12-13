@@ -62,6 +62,16 @@ pnpm --filter @hanbis/api test:e2e
 | `POST /api/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
 | `GET /api/users/me` | 인증 사용자 프로필 조회 |
 
-가입 코드 요청은 계정 존재 여부와 관계없이 같은 응답을 돌려줍니다. 신규 이메일은 인증 후 계정을 만들고, 개발 중 직접 생성된 미인증 활성 계정은 이메일 인증 토큰과 새 닉네임·비밀번호를 제출하면 같은 계정으로 승계합니다. 검증된 계정이나 탈퇴 계정은 재가입을 허용하지 않습니다. 보안 스탬프는 토큰 발급 시 계정 상태를 기록하고, 이후 값이 바뀌면 기존 토큰을 거부하는 비교 값입니다. 승계 과정에서 값을 올려 기존 access·refresh 토큰을 거부합니다.
+가입 코드 요청은 계정 존재 여부와 관계없이 같은 응답을 돌려줍니다. 새 이메일 소유권 확인이 끝난 경우에만 계정을 만들며, 이미 등록된 계정은 가입으로 덮어쓰지 않습니다. 이메일 소유권 확인 시각이 없는 계정은 환경에 관계없이 로그인·토큰 갱신·보호 API 접근이 거부됩니다. 새 전방 마이그레이션은 기존 계정의 확인 시각을 `NULL`로 둡니다. 개발 DB에서 기존 계정 하나를 확인 처리할 때는 아래 쿼리를 대상 사용자 ID에 한해 직접 실행합니다.
+
+```sql
+UPDATE users
+SET email_verified_at = now()
+WHERE id = 123
+  AND email_verified_at IS NULL
+  AND withdrawn_at IS NULL;
+```
+
+보안 스탬프는 토큰 발급 시 계정 상태를 기록하고, 이후 값이 바뀌면 기존 토큰을 거부하는 비교 값입니다.
 
 비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 Redis에서 HMAC digest로 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.
