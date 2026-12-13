@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import type { HanbiDto } from '../dto/hanbi';
 import type { MenuPageDto } from '../dto/menu';
+import { queryKeys } from '../lib/query-keys';
 import { MenuEntry } from './menu-entry';
 import { Button } from '@astryxdesign/core/Button';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -14,22 +15,33 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Brand, HanbiProfile } from './shared';
 
 export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuPageDto }) {
-  const [items, setItems] = useState(initial.items);
-  const [cursor, setCursor] = useState(initial.nextCursor);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  async function loadMore() {
-    if (!cursor || loading) return;
-    setLoading(true); setError(false);
-    try {
-      const response = await fetch(`/api/v1/hanbis/${hanbi.id}/menus?cursor=${encodeURIComponent(cursor)}`);
+  const initialPageSignature = `${initial.items.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|')}:${initial.nextCursor ?? ''}`;
+  const history = useInfiniteQuery({
+    queryKey: queryKeys.menuHistory(hanbi.id, initialPageSignature),
+    initialPageParam: null as string | null,
+    initialData: { pages: [initial], pageParams: [null] },
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async ({ pageParam, signal }) => {
+      const cursor = pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : '';
+      const response = await fetch(`/api/v1/hanbis/${hanbi.id}/menus${cursor}`, { signal });
       if (!response.ok) throw new Error('식단 조회 실패');
-      const page: MenuPageDto = await response.json();
-      setItems((current) => [...current, ...page.items.filter((item) => !current.some((previous) => previous.id === item.id))]);
-      setCursor(page.nextCursor);
-    } catch { setError(true); }
-    finally { setLoading(false); }
-  }
+      return response.json() as Promise<MenuPageDto>;
+    },
+    getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) => {
+      const nextCursor = lastPage.nextCursor;
+      return nextCursor && !pageParams.includes(nextCursor) ? nextCursor : undefined;
+    },
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const seenItems = new Set<string>();
+  const items = history.data.pages.flatMap((page) => page.items).filter((item) => {
+    if (seenItems.has(item.id)) return false;
+    seenItems.add(item.id);
+    return true;
+  });
   return <Layout height="auto" contentWidth={960}
     header={<LayoutHeader hasDivider padding={4}><Brand /></LayoutHeader>}
     content={<LayoutContent role="main" padding={6}>
@@ -46,9 +58,9 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
           <MenuEntry menu={menu} name={hanbi.name} />
         </VStack>)}
         <VStack gap={3} hAlign="center">
-          {error && <Text>이전 식단을 불러오지 못했어요. 다시 시도해 주세요.</Text>}
-          {cursor && <Button label="이전 식단 더 보기" onClick={loadMore} isLoading={loading} />}
-          {!!items.length && !cursor && <Text color="secondary">모아둔 식단을 모두 확인했어요.</Text>}
+          {history.isFetchNextPageError && <Text>이전 식단을 불러오지 못했어요. 다시 시도해 주세요.</Text>}
+          {history.hasNextPage && <Button label="이전 식단 더 보기" onClick={() => history.fetchNextPage({ cancelRefetch: false })} isLoading={history.isFetchingNextPage} />}
+          {!!items.length && !history.hasNextPage && <Text color="secondary">모아둔 식단을 모두 확인했어요.</Text>}
         </VStack>
       </VStack>
     </LayoutContent>}
