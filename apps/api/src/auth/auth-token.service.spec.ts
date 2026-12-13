@@ -15,7 +15,12 @@ describe('AuthTokenService', () => {
   it('서명된 access token에서 사용자·세션·보안 스탬프 클레임을 검증한다', async () => {
     const sessionId = service.newSessionId();
     const tokenId = service.newTokenId();
-    const { token } = await service.signAccess(identity, sessionId, tokenId, Date.now());
+    const { token } = await service.signAccess({
+      identity,
+      sessionId,
+      jti: tokenId,
+      now: Date.now(),
+    });
     await expect(service.verifyAccess(token)).resolves.toMatchObject({
       userId: '42',
       securityStamp: 3,
@@ -29,7 +34,13 @@ describe('AuthTokenService', () => {
     const sessionId = service.newSessionId();
     const tokenId = service.newTokenId();
     const expiresAt = Math.floor((Date.now() + 7 * 24 * 60 * 60_000) / 1000) * 1000;
-    const { token } = await service.signRefresh(identity, sessionId, tokenId, expiresAt, Date.now());
+    const { token } = await service.signRefresh({
+      identity,
+      sessionId,
+      jti: tokenId,
+      expiresAt,
+      now: Date.now(),
+    });
     await expect(service.verifyRefresh(token)).resolves.toMatchObject({
       userId: '42',
       securityStamp: 3,

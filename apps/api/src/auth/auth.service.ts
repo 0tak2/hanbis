@@ -22,7 +22,15 @@ export class AuthService {
 
   async signup(input: { email: string; nickname: string; password: string }, ipAddress: string): Promise<AuthResult> {
     const email = this.normalizeEmail(input.email);
-    await this.applyRateLimit('signup', email, ipAddress, 5, 900, 20, 900);
+    await this.applyRateLimit({
+      name: 'signup',
+      email,
+      ip: ipAddress,
+      emailLimit: 5,
+      emailTtlSeconds: 900,
+      ipLimit: 20,
+      ipTtlSeconds: 900,
+    });
     const passwordHash = await this.passwords.hash(input.password);
     let user: UserRow;
     try {
@@ -50,7 +58,15 @@ export class AuthService {
 
   async login(emailInput: string, password: string, ipAddress: string): Promise<AuthResult> {
     const email = this.normalizeEmail(emailInput);
-    await this.applyRateLimit('login', email, ipAddress, 10, 900, 30, 900);
+    await this.applyRateLimit({
+      name: 'login',
+      email,
+      ip: ipAddress,
+      emailLimit: 10,
+      emailTtlSeconds: 900,
+      ipLimit: 30,
+      ipTtlSeconds: 900,
+    });
     const user = await this.users.findByEmail(email);
     const valid = user && !user.withdrawnAt
       ? await this.passwords.verify(user.passwordHash, password)
@@ -109,7 +125,12 @@ export class AuthService {
       throw new UnauthorizedException('인증 갱신이 필요합니다.');
     }
     try {
-      return await this.createTokenPair(user, claims.sessionId, nextJti, claims.expiresAt);
+      return await this.createTokenPair({
+        user,
+        sessionId: claims.sessionId,
+        refreshJti: nextJti,
+        refreshExpiresAt: claims.expiresAt,
+      });
     } catch {
       await this.sessions.deleteSession(sessionKey).catch(() => undefined);
       throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
@@ -133,7 +154,13 @@ export class AuthService {
       await this.sessions.createSession(authSessionKey(sessionId), {
         userId: user.id.toString(), securityStamp: user.securityStamp, refreshJti, expiresAt,
       });
-      const tokens = await this.createTokenPair(user, sessionId, refreshJti, expiresAt, now);
+      const tokens = await this.createTokenPair({
+        user,
+        sessionId,
+        refreshJti,
+        refreshExpiresAt: expiresAt,
+        now,
+      });
       return { user: serializeUser(user), tokens };
     } catch {
       await this.sessions.deleteSession(authSessionKey(sessionId)).catch(() => undefined);
@@ -141,11 +168,28 @@ export class AuthService {
     }
   }
 
-  private async createTokenPair(user: UserRow, sessionId: string, refreshJti: string, refreshExpiresAt: number, now = Date.now()): Promise<AuthTokenPair> {
+  private async createTokenPair({ user, sessionId, refreshJti, refreshExpiresAt, now = Date.now() }: {
+    user: UserRow;
+    sessionId: string;
+    refreshJti: string;
+    refreshExpiresAt: number;
+    now?: number;
+  }): Promise<AuthTokenPair> {
     const accessJti = this.tokens.newTokenId();
     const [access, refresh] = await Promise.all([
-      this.tokens.signAccess(user, sessionId, accessJti, now),
-      this.tokens.signRefresh(user, sessionId, refreshJti, refreshExpiresAt, now),
+      this.tokens.signAccess({
+        identity: user,
+        sessionId,
+        jti: accessJti,
+        now,
+      }),
+      this.tokens.signRefresh({
+        identity: user,
+        sessionId,
+        jti: refreshJti,
+        expiresAt: refreshExpiresAt,
+        now,
+      }),
     ]);
     return {
       accessToken: access.token,
@@ -155,10 +199,18 @@ export class AuthService {
     };
   }
 
-  private async applyRateLimit(name: string, email: string, ip: string, emailLimit: number, emailTtl: number, ipLimit: number, ipTtl: number) {
+  private async applyRateLimit({ name, email, ip, emailLimit, emailTtlSeconds, ipLimit, ipTtlSeconds }: {
+    name: string;
+    email: string;
+    ip: string;
+    emailLimit: number;
+    emailTtlSeconds: number;
+    ipLimit: number;
+    ipTtlSeconds: number;
+  }) {
     try {
-      await this.sessions.incrementLimit(`auth:limit:${name}:email:${this.hashKey(email)}`, emailTtl, emailLimit);
-      await this.sessions.incrementLimit(`auth:limit:${name}:ip:${this.hashKey(ip || 'unknown')}`, ipTtl, ipLimit);
+      await this.sessions.incrementLimit(`auth:limit:${name}:email:${this.hashKey(email)}`, emailTtlSeconds, emailLimit);
+      await this.sessions.incrementLimit(`auth:limit:${name}:ip:${this.hashKey(ip || 'unknown')}`, ipTtlSeconds, ipLimit);
     } catch (error) {
       if (error instanceof Error && error.message === 'RATE_LIMIT') {
         throw new HttpException('요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);

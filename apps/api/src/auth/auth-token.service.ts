@@ -43,14 +43,41 @@ export class AuthTokenService {
     return randomBytes(32).toString('base64url');
   }
 
-  async signAccess(identity: AuthIdentity, sessionId: string, jti: string, now: number) {
+  async signAccess({ identity, sessionId, jti, now }: {
+    identity: AuthIdentity;
+    sessionId: string;
+    jti: string;
+    now: number;
+  }) {
     const expiresAt = now + 5 * 60_000;
-    const token = await this.sign(identity, sessionId, jti, 'access', expiresAt, this.accessSecret, now);
+    const token = await this.sign({
+      identity,
+      sessionId,
+      jti,
+      type: 'access',
+      expiresAt,
+      secret: this.accessSecret,
+      now,
+    });
     return { token, expiresAt };
   }
 
-  async signRefresh(identity: AuthIdentity, sessionId: string, jti: string, expiresAt: number, now: number) {
-    const token = await this.sign(identity, sessionId, jti, 'refresh', expiresAt, this.refreshSecret, now);
+  async signRefresh({ identity, sessionId, jti, expiresAt, now }: {
+    identity: AuthIdentity;
+    sessionId: string;
+    jti: string;
+    expiresAt: number;
+    now: number;
+  }) {
+    const token = await this.sign({
+      identity,
+      sessionId,
+      jti,
+      type: 'refresh',
+      expiresAt,
+      secret: this.refreshSecret,
+      now,
+    });
     return { token, expiresAt };
   }
 
@@ -62,7 +89,15 @@ export class AuthTokenService {
     return this.verify(token, this.refreshSecret, 'refresh');
   }
 
-  private async sign(identity: AuthIdentity, sessionId: string, jti: string, type: 'access' | 'refresh', expiresAt: number, secret: Uint8Array, now: number) {
+  private async sign({ identity, sessionId, jti, type, expiresAt, secret, now }: {
+    identity: AuthIdentity;
+    sessionId: string;
+    jti: string;
+    type: 'access' | 'refresh';
+    expiresAt: number;
+    secret: Uint8Array;
+    now: number;
+  }) {
     return new SignJWT({ type, sid: sessionId, stamp: identity.securityStamp })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer(this.issuer)
