@@ -10,15 +10,15 @@ describe('AuthTokenService', () => {
     AUTH_AUDIENCE: 'hanbis-test-client',
   });
   const service = new AuthTokenService(config);
-  const identity = { id: 42n, authVersion: 3 };
+  const identity = { id: 42n, securityStamp: 3 };
 
-  it('서명된 access token에서 사용자·세션·버전 클레임을 검증한다', async () => {
+  it('서명된 access token에서 사용자·세션·보안 스탬프 클레임을 검증한다', async () => {
     const sessionId = service.newSessionId();
     const tokenId = service.newTokenId();
     const { token } = await service.signAccess(identity, sessionId, tokenId, Date.now());
     await expect(service.verifyAccess(token)).resolves.toMatchObject({
       userId: '42',
-      authVersion: 3,
+      securityStamp: 3,
       sessionId,
       jti: tokenId,
     });
@@ -32,7 +32,7 @@ describe('AuthTokenService', () => {
     const { token } = await service.signRefresh(identity, sessionId, tokenId, expiresAt, Date.now());
     await expect(service.verifyRefresh(token)).resolves.toMatchObject({
       userId: '42',
-      authVersion: 3,
+      securityStamp: 3,
       sessionId,
       jti: tokenId,
       expiresAt,

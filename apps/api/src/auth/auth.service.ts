@@ -72,13 +72,13 @@ export class AuthService {
     const current = await this.database.withTransaction(async () => {
       const locked = await this.users.findById(user.id, true);
       if (!locked || locked.withdrawnAt || (this.production && !locked.emailVerifiedAt)
-        || locked.authVersion !== user.authVersion || locked.passwordHash !== user.passwordHash) {
+        || locked.securityStamp !== user.securityStamp || locked.passwordHash !== user.passwordHash) {
         throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
       }
       if (newPasswordHash) {
         await this.users.rehashPasswordIfUnchanged({
           id: user.id,
-          expectedAuthVersion: user.authVersion,
+          expectedSecurityStamp: user.securityStamp,
           expectedPasswordHash: user.passwordHash,
           newPasswordHash,
         });
@@ -104,8 +104,8 @@ export class AuthService {
     } catch {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
-    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || user.authVersion !== claims.authVersion
-      || !session || session.userId !== claims.userId || session.authVersion !== claims.authVersion || session.expiresAt !== claims.expiresAt) {
+    if (!user || user.withdrawnAt || (this.production && !user.emailVerifiedAt) || user.securityStamp !== claims.securityStamp
+      || !session || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp || session.expiresAt !== claims.expiresAt) {
       throw new UnauthorizedException('인증 갱신이 필요합니다.');
     }
     const nextJti = this.tokens.newTokenId();
@@ -141,7 +141,7 @@ export class AuthService {
     const expiresAt = Math.floor((now + 7 * 24 * 60 * 60_000) / 1000) * 1000;
     try {
       await this.sessions.createSession(authSessionKey(sessionId), {
-        userId: user.id.toString(), authVersion: user.authVersion, refreshJti, expiresAt,
+        userId: user.id.toString(), securityStamp: user.securityStamp, refreshJti, expiresAt,
       });
       const tokens = await this.createTokenPair(user, sessionId, refreshJti, expiresAt, now);
       return { user: serializeUser(user), tokens };

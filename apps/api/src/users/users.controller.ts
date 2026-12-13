@@ -11,6 +11,6 @@ export class UsersController {
   @Get()
   @UseGuards(AccessTokenGuard)
   getProfile(@Req() request: AuthenticatedRequest) {
-    return this.users.getProfile(BigInt(request.auth.userId), request.auth.authVersion);
+    return this.users.getProfile(BigInt(request.auth.userId), request.auth.securityStamp);
   }
 }

@@ -5,7 +5,7 @@ import type { Configuration } from '../config.js';
 
 export interface AuthSession {
   userId: string;
-  authVersion: number;
+  securityStamp: number;
   refreshJti: string;
   expiresAt: number;
 }

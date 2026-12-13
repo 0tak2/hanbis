@@ -7,9 +7,9 @@ export class UsersService {
   constructor(private readonly users: UsersRepository) {
   }
 
-  async getProfile(id: bigint, authVersion: number) {
+  async getProfile(id: bigint, securityStamp: number) {
     const row = await this.users.findById(id);
-    if (!row || row.withdrawnAt || row.authVersion !== authVersion) {
+    if (!row || row.withdrawnAt || row.securityStamp !== securityStamp) {
       throw new UnauthorizedException('인증 정보가 만료되었습니다.');
     }
     return serializeUser(row);

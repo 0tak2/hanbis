@@ -6,12 +6,12 @@ import type { Configuration } from '../config.js';
 
 export interface AuthIdentity {
   id: bigint;
-  authVersion: number;
+  securityStamp: number;
 }
 
 export interface AuthTokenClaims {
   userId: string;
-  authVersion: number;
+  securityStamp: number;
   sessionId: string;
   jti: string;
   expiresAt: number;
@@ -63,7 +63,7 @@ export class AuthTokenService {
   }
 
   private async sign(identity: AuthIdentity, sessionId: string, jti: string, type: 'access' | 'refresh', expiresAt: number, secret: Uint8Array, now: number) {
-    return new SignJWT({ type, sid: sessionId, ver: identity.authVersion })
+    return new SignJWT({ type, sid: sessionId, stamp: identity.securityStamp })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer(this.issuer)
       .setAudience(this.audience)
@@ -80,7 +80,7 @@ export class AuthTokenService {
     });
     const userId = payload.sub;
     const sessionId = payload.sid;
-    const authVersion = payload.ver;
+    const securityStamp = payload.stamp;
     const maxUserId = 9_223_372_036_854_775_807n;
     let parsedUserId = 0n;
     if (typeof userId === 'string' && /^\d+$/.test(userId)) {
@@ -89,14 +89,14 @@ export class AuthTokenService {
     const now = Math.floor(Date.now() / 1000);
     const maxLifetime = expectedType === 'access' ? 5 * 60 : 7 * 24 * 60 * 60;
     if (payload.type !== expectedType || parsedUserId < 1n || parsedUserId > maxUserId || typeof sessionId !== 'string' || !sessionId
-      || typeof authVersion !== 'number' || !Number.isSafeInteger(authVersion) || authVersion < 0
+      || typeof securityStamp !== 'number' || !Number.isSafeInteger(securityStamp) || securityStamp < 0
       || typeof payload.jti !== 'string' || !payload.jti || typeof payload.iat !== 'number' || typeof payload.exp !== 'number'
       || payload.iat > now + 60 || payload.exp <= payload.iat || payload.exp - payload.iat > maxLifetime) {
       throw new Error('INVALID_TOKEN_CLAIMS');
     }
     return {
       userId: userId!,
-      authVersion,
+      securityStamp,
       sessionId,
       jti: payload.jti,
       expiresAt: payload.exp * 1000,

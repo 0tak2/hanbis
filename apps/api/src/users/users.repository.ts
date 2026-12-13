@@ -12,7 +12,7 @@ export interface CreateUserInput {
 
 export interface RehashPasswordInput {
   id: bigint;
-  expectedAuthVersion: number;
+  expectedSecurityStamp: number;
   expectedPasswordHash: string;
   newPasswordHash: string;
 }
@@ -45,7 +45,7 @@ export class UsersRepository {
       updatedAt: new Date(),
     }).where(and(
       eq(users.id, input.id),
-      eq(users.authVersion, input.expectedAuthVersion),
+      eq(users.securityStamp, input.expectedSecurityStamp),
       eq(users.passwordHash, input.expectedPasswordHash),
       isNull(users.withdrawnAt),
     )).returning();

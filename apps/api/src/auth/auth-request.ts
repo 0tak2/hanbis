@@ -2,7 +2,7 @@ import type { Request } from 'express';
 
 export interface AuthContext {
   userId: string;
-  authVersion: number;
+  securityStamp: number;
   sessionId: string;
 }
 
