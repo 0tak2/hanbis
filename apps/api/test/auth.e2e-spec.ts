@@ -610,8 +610,19 @@ describe('사용자 인증 HTTP e2e', () => {
     await app.get(AuthRedisStore).createSession(authSessionKey(sessionId), {
       userId, securityStamp: 0, refreshJti, expiresAt,
     });
-    const access = await tokenService.signAccess({ id: BigInt(userId), securityStamp: 0 }, sessionId, tokenService.newTokenId(), now);
-    const refresh = await tokenService.signRefresh({ id: BigInt(userId), securityStamp: 0 }, sessionId, refreshJti, expiresAt, now);
+    const access = await tokenService.signAccess({
+      identity: { id: BigInt(userId), securityStamp: 0 },
+      sessionId,
+      jti: tokenService.newTokenId(),
+      now,
+    });
+    const refresh = await tokenService.signRefresh({
+      identity: { id: BigInt(userId), securityStamp: 0 },
+      sessionId,
+      jti: refreshJti,
+      expiresAt,
+      now,
+    });
 
     const signupRequest = await request('/api/auth/signup/request', 'POST', { email });
     const testLogin = await login(email);

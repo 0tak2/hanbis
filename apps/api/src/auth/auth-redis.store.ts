@@ -104,12 +104,23 @@ export class AuthRedisStore implements OnModuleDestroy {
     return result === 'OK';
   }
 
-  async createChallenge(key: string, digest: string, binding: ChallengeBinding, ttlSeconds: number): Promise<boolean> {
+  async createChallenge({ key, digest, binding, ttlSeconds }: {
+    key: string;
+    digest: string;
+    binding: ChallengeBinding;
+    ttlSeconds: number;
+  }): Promise<boolean> {
     const result = await this.call(() => this.client.set(key, JSON.stringify({ digest, ...binding, attempts: 0 }), { EX: ttlSeconds, NX: true }));
     return result === 'OK';
   }
 
-  async verifyChallenge(key: string, grantKey: string, digest: string, grant: VerificationGrant, ttlSeconds: number): Promise<'verified' | 'invalid' | 'expired' | 'locked'> {
+  async verifyChallenge({ key, grantKey, digest, grant, ttlSeconds }: {
+    key: string;
+    grantKey: string;
+    digest: string;
+    grant: VerificationGrant;
+    ttlSeconds: number;
+  }): Promise<'verified' | 'invalid' | 'expired' | 'locked'> {
     const result = Number(await this.eval(verifyChallengeScript, [key, grantKey], [digest, JSON.stringify(grant), String(ttlSeconds)]));
     if (result === 1) {
       return 'verified';
