@@ -227,7 +227,7 @@ describe('사용자 인증 HTTP e2e', () => {
     expect(response.setCookie).toBeNull();
 
     const stored = await pool.query(
-      'SELECT email, password_hash, email_verified_at, auth_version, withdrawn_at FROM users WHERE id = $1',
+      'SELECT email, password_hash, email_verified_at, security_stamp, withdrawn_at FROM users WHERE id = $1',
       [response.body.user.id],
     );
     expect(stored.rows[0]).toMatchObject({
@@ -309,7 +309,7 @@ describe('사용자 인증 HTTP e2e', () => {
       secret?: string;
       exp?: number;
     }) =>
-      new SignJWT({ type: 'access', sid: payload.sid, ver: payload.ver })
+      new SignJWT({ type: 'access', sid: payload.sid, stamp: payload.stamp })
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuer(options.issuer ?? 'hanbis-test')
         .setAudience(options.audience ?? 'hanbis-test-client')
@@ -590,7 +590,7 @@ describe('사용자 인증 HTTP e2e', () => {
     const email = 'legacy-dev@example.com';
     const oldHash = await app.get(AuthPasswordService).hash('기존비밀번호123456');
     const legacy = await pool.query(
-      `INSERT INTO users (email, nickname, password_hash, auth_version)
+      `INSERT INTO users (email, nickname, password_hash, security_stamp)
        VALUES ($1, $2, $3, 0) RETURNING id`,
       [email, '개발 계정', oldHash],
     );
@@ -601,10 +601,10 @@ describe('사용자 인증 HTTP e2e', () => {
     const now = Date.now();
     const expiresAt = Math.floor((now + 7 * 24 * 60 * 60_000) / 1000) * 1000;
     await app.get(AuthRedisStore).createSession(authSessionKey(sessionId), {
-      userId, authVersion: 0, refreshJti, expiresAt,
+      userId, securityStamp: 0, refreshJti, expiresAt,
     });
-    const oldAccess = await tokenService.signAccess({ id: BigInt(userId), authVersion: 0 }, sessionId, tokenService.newTokenId(), now);
-    const oldRefresh = await tokenService.signRefresh({ id: BigInt(userId), authVersion: 0 }, sessionId, refreshJti, expiresAt, now);
+    const oldAccess = await tokenService.signAccess({ id: BigInt(userId), securityStamp: 0 }, sessionId, tokenService.newTokenId(), now);
+    const oldRefresh = await tokenService.signRefresh({ id: BigInt(userId), securityStamp: 0 }, sessionId, refreshJti, expiresAt, now);
 
     const response = await signup(email, '인증된 사용자', '새로운Password!12345');
 
@@ -614,7 +614,7 @@ describe('사용자 인증 HTTP e2e', () => {
     expect((await request('/api/users/me', 'GET', undefined, { token: oldAccess.token })).status).toBe(401);
     expect((await request('/api/auth/refresh', 'POST', { refreshToken: oldRefresh.token })).status).toBe(401);
     const stored = await pool.query(
-      'SELECT id, nickname, password_hash, email_verified_at, auth_version FROM users WHERE email = $1',
+      'SELECT id, nickname, password_hash, email_verified_at, security_stamp FROM users WHERE email = $1',
       [email],
     );
     expect(stored.rows).toHaveLength(1);
@@ -623,7 +623,7 @@ describe('사용자 인증 HTTP e2e', () => {
     expect(stored.rows[0].password_hash).toMatch(/^\$argon2id\$/);
     expect(stored.rows[0].password_hash).not.toBe(oldHash);
     expect(stored.rows[0].email_verified_at).toBeInstanceOf(Date);
-    expect(stored.rows[0].auth_version).toBe(1);
+    expect(stored.rows[0].security_stamp).toBe(1);
   });
 
 });

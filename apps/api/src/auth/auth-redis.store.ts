@@ -7,7 +7,7 @@ export type AuthPurpose = 'signup';
 
 export interface ChallengeBinding {
   userId: string | null;
-  authVersion: number | null;
+  securityStamp: number | null;
 }
 
 export interface VerificationGrant extends ChallengeBinding {
@@ -39,7 +39,7 @@ end
 redis.call('DEL', KEYS[1])
 local grant = cjson.decode(ARGV[2])
 grant.userId = challenge.userId
- grant.authVersion = challenge.authVersion
+ grant.securityStamp = challenge.securityStamp
 redis.call('SET', KEYS[2], cjson.encode(grant), 'EX', ARGV[3], 'NX')
 return 1
 `;

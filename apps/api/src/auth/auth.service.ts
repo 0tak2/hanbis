@@ -51,7 +51,7 @@ export class AuthService {
         const stored = await this.sessions.createChallenge(
           `auth:challenge:signup:${emailHash}`,
           this.challengeDigest(email, code),
-          user ? { userId: user.id.toString(), authVersion: user.authVersion } : { userId: null, authVersion: null },
+          user ? { userId: user.id.toString(), securityStamp: user.securityStamp } : { userId: null, securityStamp: null },
           600,
         );
         if (stored) {
@@ -68,7 +68,7 @@ export class AuthService {
     const email = this.normalizeEmail(emailInput);
     await this.applyRateLimit('verify:signup', email, ipAddress, 10, 900, 30, 900);
     const token = randomBytes(32).toString('base64url');
-    const grant: VerificationGrant = { purpose: 'signup', email, userId: null, authVersion: null };
+    const grant: VerificationGrant = { purpose: 'signup', email, userId: null, securityStamp: null };
     let result;
     try {
       result = await this.sessions.verifyChallenge(
@@ -90,8 +90,8 @@ export class AuthService {
   async completeSignup(input: { verificationToken: string; nickname: string; password: string }): Promise<AuthResult> {
     const grant = await this.consumeSignupGrant(input.verificationToken);
     const grantUserId = grant.userId;
-    const grantAuthVersion = grant.authVersion;
-    if ((grantUserId === null) !== (grantAuthVersion === null)) {
+    const grantSecurityStamp = grant.securityStamp;
+    if ((grantUserId === null) !== (grantSecurityStamp === null)) {
       throw new BadRequestException('인증을 다시 진행해 주세요.');
     }
     const passwordHash = await this.passwords.hash(input.password);
@@ -99,19 +99,19 @@ export class AuthService {
     let user: UserRow;
     try {
       user = await this.database.withTransaction(async () => {
-        if (grantUserId === null && grantAuthVersion === null) {
+        if (grantUserId === null && grantSecurityStamp === null) {
           if (await this.users.findByEmail(grant.email, true)) {
             throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
           }
           return this.users.create({ email: grant.email, nickname, passwordHash, emailVerifiedAt: new Date() });
         }
         const existing = await this.users.findById(BigInt(grantUserId!), true);
-        if (!existing || existing.email !== grant.email || existing.authVersion !== grantAuthVersion || existing.emailVerifiedAt || existing.withdrawnAt) {
+        if (!existing || existing.email !== grant.email || existing.securityStamp !== grantSecurityStamp || existing.emailVerifiedAt || existing.withdrawnAt) {
           throw new BadRequestException('인증을 다시 진행해 주세요.');
         }
         const reclaimed = await this.users.claimUnverified({
           id: existing.id,
-          expectedAuthVersion: grantAuthVersion!,
+          expectedSecurityStamp: grantSecurityStamp!,
           nickname,
           newPasswordHash: passwordHash,
         });

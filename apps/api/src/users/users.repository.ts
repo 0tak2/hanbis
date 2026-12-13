@@ -18,7 +18,7 @@ export interface RehashPasswordInput {
 
 export interface ClaimUnverifiedInput {
   id: bigint;
-  expectedAuthVersion: number;
+  expectedSecurityStamp: number;
   nickname: string;
   newPasswordHash: string;
 }
@@ -63,11 +63,11 @@ export class UsersRepository {
       nickname: input.nickname,
       passwordHash: input.newPasswordHash,
       emailVerifiedAt: new Date(),
-      authVersion: sql`${users.authVersion} + 1`,
+      securityStamp: sql`${users.securityStamp} + 1`,
       updatedAt: new Date(),
     }).where(and(
       eq(users.id, input.id),
-      eq(users.authVersion, input.expectedAuthVersion),
+      eq(users.securityStamp, input.expectedSecurityStamp),
       isNull(users.emailVerifiedAt),
       isNull(users.withdrawnAt),
     )).returning();
