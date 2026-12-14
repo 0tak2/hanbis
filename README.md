@@ -53,7 +53,7 @@ API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 개발·운영의 프로젝트명과 DB 볼륨은 분리됩니다. 이전 Compose의 `hanbis_pg_data_release`·`hanbis_pg_data`는 자동 삭제하거나 이관하지 않습니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 
 - [웹 화면](http://localhost:3000)
-- [API 서버](http://localhost:4000/api/hanbis)
+- [API 서버](http://localhost:4000/api/v1/hanbis)
 - [상태 점검](http://localhost:4000/health)
 
 `SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
@@ -71,18 +71,20 @@ OG 이미지는 저장소의 `apps/api/assets/fonts`에 포함된 Pretendard v1.
 
 ## 운영자 등록
 
+애플리케이션 API 경로는 `/api/v1/...`로 시작하며, 상태 점검 경로 `/health`는 운영 경로로 유지합니다.
+
 예제의 `API_URL`, `ADMIN_API_KEY`는 셸 환경변수로 설정합니다. 관리자 API는 모두 `x-admin-api-key`를 요구합니다. 관리자 화면이나 Instagram 로그인·수집·OCR 재시도 API는 제공하지 않습니다.
 
 ### 매장
 
 ```sh
-curl --fail-with-body "$API_URL/api/admin/hanbis" \
+curl --fail-with-body "$API_URL/api/v1/admin/hanbis" \
   -H "x-admin-api-key: $ADMIN_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"name":"새 한뷔","address":"서울시 예시 주소","latitude":37.54,"longitude":127.04,"businessDays":[1,2,3,4,5],"businessHours":"평일 11:00~14:00","isClosed":false}'
 ```
 
-`businessDays`는 일요일 `0`부터 토요일 `6`까지입니다. `null`은 미확인, 빈 배열은 정기 영업일 없음입니다. 좌표는 두 값을 함께 입력하거나 함께 `null`로 지웁니다. 주소·좌표·영업 정보는 미입력 시 `null`, 폐업 여부는 기본 `false`입니다. 수정은 `PATCH /api/admin/hanbis/:id`, 관리자 목록은 `GET /api/admin/hanbis`입니다.
+`businessDays`는 일요일 `0`부터 토요일 `6`까지입니다. `null`은 미확인, 빈 배열은 정기 영업일 없음입니다. 좌표는 두 값을 함께 입력하거나 함께 `null`로 지웁니다. 주소·좌표·영업 정보는 미입력 시 `null`, 폐업 여부는 기본 `false`입니다. 수정은 `PATCH /api/v1/admin/hanbis/:id`, 관리자 목록은 `GET /api/v1/admin/hanbis`입니다.
 
 폐업 매장은 홈에서 제외하고 기존 매장 상세·일자별 식단은 폐업 표시와 함께 유지합니다. 공개 매장 삭제 API는 제공하지 않습니다.
 
@@ -91,7 +93,7 @@ curl --fail-with-body "$API_URL/api/admin/hanbis" \
 식단표가 아닌 **음식 실물 사진**에만 사용합니다. 지원 형식은 JPEG·PNG·WebP, 최대 크기는 20 MiB입니다.
 
 ```sh
-curl --fail-with-body "$API_URL/api/admin/uploads/presign" \
+curl --fail-with-body "$API_URL/api/v1/admin/uploads/presign" \
   -H "x-admin-api-key: $ADMIN_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"contentType":"image/jpeg","size":123456}' > /tmp/upload.json
@@ -113,23 +115,23 @@ jq -r .cdnUrl /tmp/upload.json
 로컬 후보 추출과 설치 방법은 [운영 도구 안내](ops/README.md)를 참고하세요. 운영자가 최종 메뉴 이름과 식단 날짜를 확정합니다.
 
 ```sh
-curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29" \
+curl --fail-with-body -X PUT "$API_URL/api/v1/admin/hanbis/1/menus?date=2026-11-29" \
   -H "x-admin-api-key: $ADMIN_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"items":["제육볶음","김치찌개","공기밥"],"sourceUrl":"https://example.com/posts/menu","publishedAt":null,"photoUrls":[]}'
 ```
 
-API 입력에서 메뉴 이름은 순서 있는 문자열 배열, 사진도 순서 있는 CDN URL 배열입니다. DB에서는 메뉴 항목·사진·영업일·OG 캐시를 별도 테이블로 정규화하며, 서비스 트랜잭션에서 변경·삭제의 정합성을 보장합니다. 사진이 없어도 등록할 수 있습니다. `publishedAt`과 `photoUrls`는 생략하면 각각 `null`, `[]`입니다. 같은 날짜 재요청은 기존 식단을 교체합니다. 삭제는 `DELETE /api/admin/hanbis/:id/menus?date=:date`이며 파일은 자동 삭제하지 않습니다.
+API 입력에서 메뉴 이름은 순서 있는 문자열 배열, 사진도 순서 있는 CDN URL 배열입니다. DB에서는 메뉴 항목·사진·영업일·OG 캐시를 별도 테이블로 정규화하며, 서비스 트랜잭션에서 변경·삭제의 정합성을 보장합니다. 사진이 없어도 등록할 수 있습니다. `publishedAt`과 `photoUrls`는 생략하면 각각 `null`, `[]`입니다. 같은 날짜 재요청은 기존 식단을 교체합니다. 삭제는 `DELETE /api/v1/admin/hanbis/:id/menus?date=:date`이며 파일은 자동 삭제하지 않습니다.
 
 ## 조회·공유 API
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/hanbis?date=YYYY-MM-DD` | `{ date, hanbis: [{ ...hanbi, menu }] }`, 기본 날짜는 한국의 오늘, 식단이 없으면 `menu: null` |
-| `GET /api/hanbis/:id` | 매장 위치·영업 정보·폐업 여부 |
-| `GET /api/hanbis/:id/menus?cursor=...&limit=20` | `{ items, nextCursor }`, 날짜 내림차순, 최대 50개 |
-| `GET /api/hanbis/:id/menus?date=:date` | 해당 날짜 식단과 음식 사진 CDN URL |
-| `GET /api/hanbis/:id/menus/og?date=:date` | `{ imageUrl, width, height }`, OG 최초 생성 및 재사용 |
+| `GET /api/v1/hanbis?date=YYYY-MM-DD` | `{ date, hanbis: [{ ...hanbi, menu }] }`, 기본 날짜는 한국의 오늘, 식단이 없으면 `menu: null` |
+| `GET /api/v1/hanbis/:id` | 매장 위치·영업 정보·폐업 여부 |
+| `GET /api/v1/hanbis/:id/menus?cursor=...&limit=20` | `{ items, nextCursor }`, 날짜 내림차순, 최대 50개 |
+| `GET /api/v1/hanbis/:id/menus?date=:date` | 해당 날짜 식단과 음식 사진 CDN URL |
+| `GET /api/v1/hanbis/:id/menus/og?date=:date` | `{ imageUrl, width, height }`, OG 최초 생성 및 재사용 |
 | `GET /health` | DB 연결 정상이면 200, 장애 시 503 |
 
 매장 이력 페이지는 `/hanbis/:id`, 일자별 공유 페이지는 `/hanbis/:id/menus/:date`입니다. 일자별 페이지 최초 조회 때 서버에서 매장명·날짜·메뉴 이름으로 1200×630 PNG를 생성해 R2에 올립니다. 식단 등록 직후 `ogImageUrl`은 `null`이고 생성 이후 CDN URL을 제공합니다. 홈·매장 이력은 기본 OG를 사용합니다. `menu_og_images.content_hash`는 매장명·날짜·메뉴·템플릿 버전의 SHA-256으로, 같은 콘텐츠의 생성 중복을 줄이고 변경 시 캐시를 무효화하며 생성 중 수정된 식단에 이전 이미지를 게시하지 않도록 사용합니다.
