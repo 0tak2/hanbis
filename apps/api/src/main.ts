@@ -7,6 +7,10 @@ import type { Configuration } from './config.js';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  await app.listen(app.get(ConfigService<Configuration, true>).get('PORT', { infer: true }), '0.0.0.0');
+  const configuration = app.get(ConfigService<Configuration, true>);
+  if (configuration.get('NODE_ENV', { infer: true }) === 'production') {
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  }
+  await app.listen(configuration.get('PORT', { infer: true }), '0.0.0.0');
 }
 await bootstrap();

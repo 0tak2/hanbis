@@ -6,21 +6,21 @@ import { AdminApiKeyGuard } from '../auth/admin-api-key.guard.js';
 import { createMenuSchema } from './menu.dto.js';
 import { MenuService } from './menu.service.js';
 
-@Controller('api/admin/hanbis/:id/menus')
+@Controller('api/v1/admin/hanbis/:id/menus')
 @UseGuards(AdminApiKeyGuard)
 export class MenuAdminController {
-  constructor(private readonly menus: MenuService, private readonly config: ConfigService<Configuration, true>) {
+  constructor(private readonly menuService: MenuService, private readonly configService: ConfigService<Configuration, true>) {
   }
 
   @Put()
   put(@Param('id') id: string, @Query('date') date: string, @Body() body: unknown) {
-    return this.menus.put(BigInt(validate(idSchema, id)), validate(dateSchema, date),
-      validate(createMenuSchema(this.config.get('CDN_BASE_URL', { infer: true })), body));
+    return this.menuService.put(BigInt(validate(idSchema, id)), validate(dateSchema, date),
+      validate(createMenuSchema(this.configService.get('CDN_BASE_URL', { infer: true })), body));
   }
 
   @Delete()
   @HttpCode(204)
   delete(@Param('id') id: string, @Query('date') date: string) {
-    return this.menus.delete(BigInt(validate(idSchema, id)), validate(dateSchema, date));
+    return this.menuService.delete(BigInt(validate(idSchema, id)), validate(dateSchema, date));
   }
 }

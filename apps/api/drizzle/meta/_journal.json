@@ -15,6 +15,13 @@
       "when": 1796134433854,
       "tag": "0001_fantastic_typhoid_mary",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797046917000,
+      "tag": "0002_user_accounts",
+      "breakpoints": true
     }
   ]
 }

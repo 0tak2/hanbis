@@ -48,3 +48,21 @@ pnpm --filter @hanbis/api test:e2e
 통합 테스트는 Testcontainers로 PostgreSQL을 생성·종료합니다. Docker 호환 엔진이 실행 중이어야 합니다. R2 요청은 테스트 대역을 사용합니다.
 
 [개발 규칙](AGENTS.md)과 [API 사용 예시](../../README.md)를 참고하세요.
+
+## 사용자 인증
+
+| 경로 | 기능 |
+| --- | --- |
+| `POST /api/v1/auth/signup` | 이메일·비밀번호 기본 가입 |
+| `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
+| `POST /api/v1/auth/refresh` | refresh token 회전 |
+| `POST /api/v1/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
+| `GET /api/v1/users/:id` | 경로 사용자 ID가 인증된 사용자와 일치할 때 프로필 조회 |
+
+애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며, 로그인 사용자가 경로의 ID와 다르면 프로필 조회를 거부합니다.
+
+기본 가입과 기존 계정의 로그인, 토큰 갱신 및 보호 API 접근은 `NODE_ENV`와 관계없이 동일하게 처리합니다.
+
+토큰에는 발급 당시 계정 상태를 나타내는 보안 스탬프를 서명하며, 요청 때 DB·세션 값과 비교해 상태 변경 후 기존 토큰을 거부합니다.
+
+비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 로그아웃과 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.

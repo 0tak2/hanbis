@@ -3,13 +3,13 @@ import { dateSchema, validate } from '../common/validation.js';
 import { koreaDate } from '../time.js';
 import { MenuService } from './menu.service.js';
 
-@Controller('api/hanbis')
+@Controller('api/v1/hanbis')
 export class TodayMenuController {
-  constructor(private readonly menus: MenuService) {
+  constructor(private readonly menuService: MenuService) {
   }
 
   @Get()
   today(@Query('date') date?: string) {
-    return this.menus.today(validate(dateSchema, date ?? koreaDate()));
+    return this.menuService.today(validate(dateSchema, date ?? koreaDate()));
   }
 }

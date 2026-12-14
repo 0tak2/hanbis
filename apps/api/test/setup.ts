@@ -1,4 +1,11 @@
 process.env.DATABASE_URL = 'postgresql://hanbis:hanbis-local@127.0.0.1:5432/hanbis_test';
+process.env.NODE_ENV = 'test';
+process.env.REDIS_URL = 'redis://127.0.0.1:6379';
+process.env.AUTH_ACCESS_TOKEN_SECRET = 'test-access-token-secret-that-is-at-least-32-characters';
+process.env.AUTH_REFRESH_TOKEN_SECRET = 'test-refresh-token-secret-that-is-at-least-32-characters';
+process.env.AUTH_ISSUER = 'hanbis-test';
+process.env.AUTH_AUDIENCE = 'hanbis-test-client';
+process.env.SITE_URL = 'http://localhost:3000';
 process.env.ADMIN_API_KEY = 'test-admin-key-that-is-at-least-32-characters';
 process.env.R2_ACCOUNT_ID = 'test-account';
 process.env.R2_ACCESS_KEY_ID = 'test-access-key';

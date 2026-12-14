@@ -6,11 +6,11 @@ import { dailyMenus, hanbis } from '../database/schema.js';
 
 @Injectable()
 export class TodayMenuJoinRepository {
-  constructor(private readonly database: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   list(date: string, isClosed: boolean) {
-    return this.database.db.select({ hanbi: hanbiProjection, menu: menuProjection }).from(hanbis)
+    return this.drizzleDbProvider.db.select({ hanbi: hanbiProjection, menu: menuProjection }).from(hanbis)
       .leftJoin(dailyMenus, and(eq(dailyMenus.hanbiId, hanbis.id), eq(dailyMenus.mealDate, date)))
       .where(eq(hanbis.isClosed, isClosed)).orderBy(hanbis.name, hanbis.id);
   }

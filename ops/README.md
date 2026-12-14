@@ -45,7 +45,7 @@ stdout에는 UTF-8 JSON만 출력하고 다운로드·추론 로그와 오류는
 ```
 
 ```sh
-curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29" \
+curl --fail-with-body -X PUT "$API_URL/api/v1/admin/hanbis/1/menus?date=2026-11-29" \
   -H "x-admin-api-key: $ADMIN_API_KEY" \
   -H 'Content-Type: application/json' \
   --data-binary @/tmp/menu.json
@@ -58,17 +58,17 @@ curl --fail-with-body -X PUT "$API_URL/api/admin/hanbis/1/menus?date=2026-11-29"
 1. 실행 시작 시 한국시간 기준 식단 날짜를 고정하고 매장 ID·이름을 조회합니다. 매장마다 날짜를 따로 지정할 수 있습니다. 당일 식단이 없으면 과거 식단을 오늘 날짜로 등록하지 않습니다.
 2. Instagram은 수집 페이지 방문 전에 전용 세션의 직접 로그인 또는 지정한 로그인 ID로의 전환을 완료합니다. 자세한 계정·브라우저 규칙은 매장별 수집 문서를 따릅니다.
 3. `data/menu-runs/<실행 구분>/<매장 ID>/<식단 날짜>/`에 원본·본문·OCR 후보·최종 JSON을 보관합니다. 이 디렉터리는 Git에서 제외됩니다. 불확실한 메뉴만 사용자에게 질문합니다.
-4. 업로드 전에 기존 식단의 출처·메뉴·게시 시각과 사진 수·순서·바이트를 비교해 모두 같으면 등록을 건너뜁니다. 같은 사진은 기존 CDN URL을 재사용합니다. 새 음식 사진마다 `POST /api/admin/uploads/presign`에 실제 MIME과 바이트 수를 전송합니다. 응답의 `headers`를 적용해 `uploadUrl`로 PUT하고 CDN에서 내려받은 내용이 원본과 같은지 확인합니다. 서명 유효기간은 10분이며 별도 complete 호출은 없습니다. 서명 URL을 로그로 출력하지 않습니다.
+4. 업로드 전에 기존 식단의 출처·메뉴·게시 시각과 사진 수·순서·바이트를 비교해 모두 같으면 등록을 건너뜁니다. 같은 사진은 기존 CDN URL을 재사용합니다. 새 음식 사진마다 `POST /api/v1/admin/uploads/presign`에 실제 MIME과 바이트 수를 전송합니다. 응답의 `headers`를 적용해 `uploadUrl`로 PUT하고 CDN에서 내려받은 내용이 원본과 같은지 확인합니다. 서명 유효기간은 10분이며 별도 complete 호출은 없습니다. 서명 URL을 로그로 출력하지 않습니다.
 5. 모든 사진 업로드가 성공하면 원본 순서의 CDN URL을 `photoUrls`에 넣습니다. 기존 날짜 식단을 GET으로 조회해 응답을 보관하고 동일하면 건너뜁니다. 다른 내용은 검수한 JSON으로 PUT하며 같은 날짜의 기존 메뉴·사진이 교체됩니다. 요청 결과가 불명확하면 GET으로 반영 여부를 먼저 확인합니다.
 6. 공개 식단 API와 `/hanbis/<매장 ID>/menus/<식단 날짜>`에서 메뉴·날짜·출처·사진 순서를 확인합니다. 성공·건너뜀·실패를 매장별로 보고합니다. 음식 사진이 없는 게시글은 빈 `photoUrls`로 등록할 수 있습니다.
 
 ## 관리자 API 접근
 
-식단 등록에 필요한 API 접근 정보는 엔드포인트 `API_URL`과 관리자 키 `ADMIN_API_KEY`입니다. 운영 엔드포인트는 `https://hanbis.0tag.dev`이며 다른 대상이 지정되면 해당 주소를 사용합니다. 두 값은 실행 환경변수로 설정하고 위의 `curl` 예제처럼 `x-admin-api-key` 헤더로 직접 호출합니다. 키가 없으면 사용자에게 실행 환경에 설정하도록 요청합니다.
+식단 등록에 필요한 API 접근 정보는 API origin인 `API_URL`과 관리자 키 `ADMIN_API_KEY`입니다. 애플리케이션 경로는 `/api/v1/...`을 사용합니다. 운영 엔드포인트는 `https://hanbis.0tag.dev`이며 다른 대상이 지정되면 해당 주소를 사용합니다. 두 값은 실행 환경변수로 설정하고 위의 `curl` 예제처럼 `x-admin-api-key` 헤더로 직접 호출합니다. 키가 없으면 사용자에게 실행 환경에 설정하도록 요청합니다.
 
 키를 출력하거나 문서·실행 데이터·Git에 저장하지 않고 `set -x`도 사용하지 않습니다. 인증 실패 때 키 값을 출력해 진단하지 않습니다.
 
-매장 추가는 `POST /api/admin/hanbis`, 수정은 `PATCH /api/admin/hanbis/:id`를 사용합니다. 중복 이름·기존 ID를 먼저 확인하고 API가 발급한 ID를 검증합니다. 직접 SQL로 번호를 변경하지 않습니다. 등록만을 위해 앱을 재배포하지 않습니다.
+매장 추가는 `POST /api/v1/admin/hanbis`, 수정은 `PATCH /api/v1/admin/hanbis/:id`를 사용합니다. 중복 이름·기존 ID를 먼저 확인하고 API가 발급한 ID를 검증합니다. 직접 SQL로 번호를 변경하지 않습니다. 등록만을 위해 앱을 재배포하지 않습니다.
 
 ## 테스트
 

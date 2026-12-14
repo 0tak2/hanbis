@@ -53,3 +53,16 @@ export const menuOgImages = pgTable('menu_og_images', {
   contentHash: text('content_hash').notNull(),
   imageUrl: text('image_url').notNull(),
 }, (table) => [uniqueIndex('menu_og_images_menu_unique').on(table.menuId)]);
+
+export const users = pgTable('users', {
+  id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+  email: text('email').notNull(),
+  nickname: text('nickname').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  securityStamp: integer('security_stamp').notNull().default(0),
+  withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex('users_email_unique').on(table.email)]);
+
+export type UserRow = typeof users.$inferSelect;

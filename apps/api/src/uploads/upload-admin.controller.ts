@@ -4,15 +4,15 @@ import { AdminApiKeyGuard } from '../auth/admin-api-key.guard.js';
 import { presignSchema } from './upload.dto.js';
 import { UploadService } from './upload.service.js';
 
-@Controller('api/admin/uploads')
+@Controller('api/v1/admin/uploads')
 @UseGuards(AdminApiKeyGuard)
 export class UploadAdminController {
-  constructor(private readonly uploads: UploadService) {
+  constructor(private readonly uploadService: UploadService) {
   }
 
   @Post('presign')
   @HttpCode(200)
   presign(@Body() body: unknown) {
-    return this.uploads.presign(validate(presignSchema, body));
+    return this.uploadService.presign(validate(presignSchema, body));
   }
 }

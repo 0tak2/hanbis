@@ -1,9 +1,23 @@
-import { Module } from '@nestjs/common';
-import { AdminApiKeyGuard } from './admin-api-key.guard.js';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { DatabaseModule } from '../database/database.module.js';
+import { PrivateNoStoreMiddleware } from '../common/private-no-store.middleware.js';
+import { UsersPersistenceModule } from '../users/users-persistence.module.js';
+import { AccessTokenGuard } from './access-token.guard.js';
+import { AuthController } from './auth.controller.js';
+import { AuthPasswordService } from './auth-password.service.js';
+import { AuthRedisStore } from './auth-redis.store.js';
+import { AuthService } from './auth.service.js';
+import { AuthTokenService } from './auth-token.service.js';
+import { UserOriginGuard } from './user-origin.guard.js';
 
 @Module({
-  providers: [AdminApiKeyGuard],
-  exports: [AdminApiKeyGuard],
+  imports: [DatabaseModule, UsersPersistenceModule],
+  providers: [AccessTokenGuard, AuthPasswordService, AuthRedisStore, AuthService, AuthTokenService, UserOriginGuard],
+  controllers: [AuthController],
+  exports: [AccessTokenGuard, AuthPasswordService, AuthRedisStore, AuthTokenService],
 })
-export class AuthModule {
+export class AuthModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(PrivateNoStoreMiddleware).forRoutes(AuthController);
+  }
 }

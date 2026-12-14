@@ -5,22 +5,22 @@ import { menuOgImages } from '../database/schema.js';
 
 @Injectable()
 export class MenuOgImageRepository {
-  constructor(private readonly database: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   async attach(menuId: bigint, contentHash: string, imageUrl: string) {
-    await this.database.db.insert(menuOgImages).values({ menuId, contentHash, imageUrl })
+    await this.drizzleDbProvider.db.insert(menuOgImages).values({ menuId, contentHash, imageUrl })
       .onConflictDoUpdate({ target: menuOgImages.menuId, set: { contentHash, imageUrl } });
   }
 
   async deleteForMenus(menuIds: bigint[]) {
     if (menuIds.length) {
-      await this.database.db.delete(menuOgImages).where(inArray(menuOgImages.menuId, menuIds));
+      await this.drizzleDbProvider.db.delete(menuOgImages).where(inArray(menuOgImages.menuId, menuIds));
     }
   }
 
   async findByMenuId(menuId: bigint) {
-    const [row] = await this.database.db.select().from(menuOgImages).where(eq(menuOgImages.menuId, menuId));
+    const [row] = await this.drizzleDbProvider.db.select().from(menuOgImages).where(eq(menuOgImages.menuId, menuId));
     return row;
   }
 }

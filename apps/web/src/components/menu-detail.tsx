@@ -22,7 +22,7 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
     if (!cursor || loading) return;
     setLoading(true); setError(false);
     try {
-      const response = await fetch(`/api/hanbis/${hanbi.id}/menus?cursor=${encodeURIComponent(cursor)}`);
+      const response = await fetch(`/api/v1/hanbis/${hanbi.id}/menus?cursor=${encodeURIComponent(cursor)}`);
       if (!response.ok) throw new Error('식단 조회 실패');
       const page: MenuPageDto = await response.json();
       setItems((current) => [...current, ...page.items.filter((item) => !current.some((previous) => previous.id === item.id))]);

@@ -14,6 +14,12 @@
     },
     "./upload": {
       "types": "./src/upload.ts"
+    },
+    "./auth": {
+      "types": "./src/auth.ts"
+    },
+    "./user": {
+      "types": "./src/user.ts"
     }
   }
 }

@@ -3,10 +3,10 @@ import { HealthService } from './health.service.js';
 
 @Controller('health')
 export class HealthController {
-  constructor(private readonly health: HealthService) {
+  constructor(private readonly healthService: HealthService) {
   }
 
   @Get() get() {
-    return this.health.check();
+    return this.healthService.check();
   }
 }

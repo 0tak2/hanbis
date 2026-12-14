@@ -17,15 +17,15 @@ test.beforeAll(async () => {
     const url = new URL(request.url!, 'http://localhost');
     const path = url.pathname;
     let value: unknown;
-    if (path === '/api/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu }] };
-    else if (path === `/api/hanbis/${hanbi.id}`) value = hanbi;
-    else if (path === `/api/hanbis/${hanbi.id}/menus` && !url.searchParams.has('date')) {
+    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu }] };
+    else if (path === `/api/v1/hanbis/${hanbi.id}`) value = hanbi;
+    else if (path === `/api/v1/hanbis/${hanbi.id}/menus` && !url.searchParams.has('date')) {
       const next = url.searchParams.has('cursor');
       value = { items: Array.from({ length: next ? 2 : 20 }, (_, index) => ({ ...menu,
         id: String(index + (next ? 21 : 1)), mealDate: `2026-10-${String(22 - index - (next ? 20 : 0)).padStart(2, '0')}` })),
       nextCursor: next ? null : 'next-page' };
-    } else if (path === `/api/hanbis/${hanbi.id}/menus` && url.searchParams.get('date') === menu.mealDate) value = menu;
-    else if (path === `/api/hanbis/${hanbi.id}/menus/og` && url.searchParams.get('date') === menu.mealDate) {
+    } else if (path === `/api/v1/hanbis/${hanbi.id}/menus` && url.searchParams.get('date') === menu.mealDate) value = menu;
+    else if (path === `/api/v1/hanbis/${hanbi.id}/menus/og` && url.searchParams.get('date') === menu.mealDate) {
       response.statusCode = failOg ? 503 : 200;
       value = { imageUrl: ogUrl, width: 1200, height: 630 };
     } else { response.statusCode = 404; value = { message: '찾을 수 없습니다.' }; }
