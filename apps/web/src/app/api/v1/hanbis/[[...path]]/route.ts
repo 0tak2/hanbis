@@ -4,7 +4,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   const suffix = path.length ? `/${path.map(encodeURIComponent).join('/')}` : '';
   const query = new URL(request.url).search;
   try {
-    const upstream = await fetch(`${process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'}/api/hanbis${suffix}${query}`, {
+    const upstream = await fetch(`${process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'}/api/v1/hanbis${suffix}${query}`, {
       cache: 'no-store', signal: AbortSignal.timeout(10_000),
     });
     return new Response(upstream.body, { status: upstream.status, headers: {

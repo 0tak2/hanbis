@@ -23,7 +23,7 @@ pnpm --filter @hanbis/web dev
 - `/`: 오늘 식단과 매장 목록
 - `/hanbis/:id`: 매장 정보와 식단 이력
 - `/hanbis/:id/menus/:date`: 날짜별 식단·사진·공유 정보
-- `/api/hanbis`: 브라우저 요청을 API 서버로 전달하는 경로
+- `/api/v1/hanbis`: 브라우저 요청을 API 서버로 전달하는 경로
 
 Cache Components와 Partial Prefetching을 사용합니다. 식단은 `connection()` 이후 요청마다 조회하고, 공유 크롤러에는 초기 HTML에 OG 메타데이터를 포함해 응답합니다.
 

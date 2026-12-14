@@ -10,7 +10,7 @@ export default async function HanbiPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   validateId(id);
   const [hanbi, initial] = await Promise.all([
-    api<HanbiDto>(`/api/hanbis/${id}`), api<MenuPageDto>(`/api/hanbis/${id}/menus`),
+    api<HanbiDto>(`/api/v1/hanbis/${id}`), api<MenuPageDto>(`/api/v1/hanbis/${id}/menus`),
   ]);
   return <MenuDetail key={id} hanbi={hanbi} initial={initial} />;
 }
@@ -18,6 +18,6 @@ export default async function HanbiPage({ params }: { params: Promise<{ id: stri
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   validateId(id);
-  const hanbi = await api<HanbiDto>(`/api/hanbis/${id}`);
+  const hanbi = await api<HanbiDto>(`/api/v1/hanbis/${id}`);
   return pageMetadata(hanbi.name, `${hanbi.name}의 날짜별 식단과 이용 정보`, `/hanbis/${id}`);
 }
