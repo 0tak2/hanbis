@@ -47,7 +47,7 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
     content={<LayoutContent role="main" padding={6}>
       <VStack gap={6}>
         <VStack gap={3}>
-          <Link href="/">오늘의 한뷔</Link>
+          <Link href="/">오늘 식단</Link>
           <Heading level={1}>{hanbi.name}</Heading>
           <Text color="secondary">매장에서 올린 식단을 날짜별로 모았어요.</Text>
           <HanbiProfile hanbi={hanbi} />

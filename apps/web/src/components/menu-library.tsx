@@ -17,8 +17,8 @@ export function MenuLibrary({ data }: { data: TodayResponseDto }) {
       <VStack gap={6}>
         <VStack gap={2}>
           <Text color="secondary">{formatDate(data.date)}</Text>
-          <Heading level={1}>오늘, 한뷔 어때요?</Heading>
-          <Text color="secondary">한식 뷔페의 오늘 식단을 한눈에 확인하세요.</Text>
+          <Heading level={1}>오늘의 식단</Heading>
+          <Text color="secondary">한식 뷔페 매장의 오늘 식단을 한눈에 확인하세요.</Text>
         </VStack>
         {data.hanbis.length ? <Grid columns={{ minWidth: 320, max: 2 }} gap={4}>
           {data.hanbis.map((hanbi) => {
@@ -34,13 +34,13 @@ export function MenuLibrary({ data }: { data: TodayResponseDto }) {
                     style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 'var(--radius-inner)' }} />}
                 </VStack> : <VStack gap={2} paddingBlock={10}>
                   <Text weight="medium">오늘 식단 미등록</Text>
-                  <Text color="secondary">이전 식단은 한뷔를 눌러 확인할 수 있어요.</Text>
+                  <Text color="secondary">이전 식단은 매장을 눌러 확인할 수 있어요.</Text>
                 </VStack>}
                 <Text weight="medium">날짜별 식단 보기</Text>
               </VStack>
             </ClickableCard>;
           })}
-        </Grid> : <Text color="secondary">아직 등록된 한뷔가 없어요.</Text>}
+        </Grid> : <Text color="secondary">아직 등록된 매장이 없어요.</Text>}
       </VStack>
     </LayoutContent>}
   />;
