@@ -54,13 +54,15 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/auth/signup/request` | 가입 인증 코드 요청 |
-| `POST /api/auth/signup/verify` | 코드 검증 및 5분 가입 검증 토큰 발급 |
-| `POST /api/auth/signup/complete` | 검증 토큰, 닉네임, 비밀번호로 가입 완료 |
-| `POST /api/auth/login` | 이메일·비밀번호 로그인 |
-| `POST /api/auth/refresh` | refresh token 회전 |
-| `POST /api/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
-| `GET /api/users/me` | 인증 사용자 프로필 조회 |
+| `POST /api/v1/auth/signup/request` | 가입 인증 코드 요청 |
+| `POST /api/v1/auth/signup/verify` | 코드 검증 및 5분 가입 검증 토큰 발급 |
+| `POST /api/v1/auth/signup/complete` | 검증 토큰, 닉네임, 비밀번호로 가입 완료 |
+| `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
+| `POST /api/v1/auth/refresh` | refresh token 회전 |
+| `POST /api/v1/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
+| `GET /api/v1/users/:id` | 경로 사용자 ID가 인증된 사용자와 일치할 때 프로필 조회 |
+
+애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며 로그인 사용자가 경로의 ID와 다르면 조회를 거부합니다.
 
 가입 코드 요청은 계정 존재 여부와 관계없이 같은 응답을 돌려줍니다. 새 이메일 소유권 확인이 끝난 경우에만 계정을 만들며, 이미 등록된 계정은 가입으로 덮어쓰지 않습니다. 이메일 소유권 확인 시각이 없는 계정은 환경에 관계없이 로그인·토큰 갱신·보호 API 접근이 거부됩니다. 새 전방 마이그레이션은 기존 계정의 확인 시각을 `NULL`로 둡니다. 개발 DB에서 기존 계정 하나를 확인 처리할 때는 아래 쿼리를 대상 사용자 ID에 한해 직접 실행합니다.
 

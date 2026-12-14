@@ -7,48 +7,48 @@ import { AuthService } from './auth.service.js';
 import { emailCodeVerificationSchema, emailRequestSchema, loginCredentialsSchema, refreshTokensSchema, signupCompletionSchema } from './auth.dto.js';
 import { UserOriginGuard } from './user-origin.guard.js';
 
-@Controller('api/v1/api/auth')
+@Controller('api/v1/auth')
 @UseGuards(UserOriginGuard)
 export class AuthController {
-  constructor(private readonly auth: AuthService) {
+  constructor(private readonly authService: AuthService) {
   }
 
   @Post('signup/request')
   @HttpCode(HttpStatus.OK)
   requestSignup(@Body() body: unknown, @Req() request: Request) {
-    return this.auth.requestSignupCode(validate(emailRequestSchema, body).email, request.ip ?? 'unknown');
+    return this.authService.requestSignupCode(validate(emailRequestSchema, body).email, request.ip ?? 'unknown');
   }
 
   @Post('signup/verify')
   @HttpCode(HttpStatus.OK)
   verifySignup(@Body() body: unknown, @Req() request: Request) {
     const input = validate(emailCodeVerificationSchema, body);
-    return this.auth.verifySignupCode(input.email, input.code, request.ip ?? 'unknown');
+    return this.authService.verifySignupCode(input.email, input.code, request.ip ?? 'unknown');
   }
 
   @Post('signup/complete')
   @HttpCode(HttpStatus.CREATED)
   completeSignup(@Body() body: unknown) {
-    return this.auth.completeSignup(validate(signupCompletionSchema, body));
+    return this.authService.completeSignup(validate(signupCompletionSchema, body));
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() body: unknown, @Req() request: Request) {
     const input = validate(loginCredentialsSchema, body);
-    return this.auth.login(input.email, input.password, request.ip ?? 'unknown');
+    return this.authService.login(input.email, input.password, request.ip ?? 'unknown');
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   refresh(@Body() body: unknown) {
-    return this.auth.refresh(validate(refreshTokensSchema, body).refreshToken);
+    return this.authService.refresh(validate(refreshTokensSchema, body).refreshToken);
   }
 
   @Post('logout')
   @UseGuards(AccessTokenGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   logout(@Req() request: AuthenticatedRequest) {
-    return this.auth.logout(request.auth.sessionId);
+    return this.authService.logout(request.auth.sessionId);
   }
 }
