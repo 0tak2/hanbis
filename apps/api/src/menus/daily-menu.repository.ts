@@ -6,22 +6,22 @@ import type { MenuInputDto } from './menu.dto.js';
 
 @Injectable()
 export class DailyMenuRepository {
-  constructor(private readonly database: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   async findByDate(hanbiId: bigint, date: string) {
-    const [row] = await this.database.db.select().from(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), eq(dailyMenus.mealDate, date)));
+    const [row] = await this.drizzleDbProvider.db.select().from(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), eq(dailyMenus.mealDate, date)));
     return row;
   }
 
   history(hanbiId: bigint, limit: number, before?: string) {
-    return this.database.db.select().from(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), before ? lt(dailyMenus.mealDate, before) : undefined))
+    return this.drizzleDbProvider.db.select().from(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), before ? lt(dailyMenus.mealDate, before) : undefined))
       .orderBy(desc(dailyMenus.mealDate)).limit(limit);
   }
 
   async upsert(hanbiId: bigint, mealDate: string, input: MenuInputDto) {
     const values = { sourceUrl: input.sourceUrl, publishedAt: input.publishedAt ? new Date(input.publishedAt) : null };
-    const [row] = await this.database.db.insert(dailyMenus).values({ hanbiId, mealDate, ...values })
+    const [row] = await this.drizzleDbProvider.db.insert(dailyMenus).values({ hanbiId, mealDate, ...values })
       .onConflictDoUpdate({ target: [dailyMenus.hanbiId, dailyMenus.mealDate], set: {
         ...values, updatedAt: new Date(),
       } }).returning();
@@ -29,11 +29,11 @@ export class DailyMenuRepository {
   }
 
   async delete(hanbiId: bigint, date: string) {
-    const rows = await this.database.db.delete(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), eq(dailyMenus.mealDate, date))).returning({ id: dailyMenus.id });
+    const rows = await this.drizzleDbProvider.db.delete(dailyMenus).where(and(eq(dailyMenus.hanbiId, hanbiId), eq(dailyMenus.mealDate, date))).returning({ id: dailyMenus.id });
     return rows.length > 0;
   }
 
   async listIds(hanbiId: bigint) {
-    return this.database.db.select({ id: dailyMenus.id }).from(dailyMenus).where(eq(dailyMenus.hanbiId, hanbiId));
+    return this.drizzleDbProvider.db.select({ id: dailyMenus.id }).from(dailyMenus).where(eq(dailyMenus.hanbiId, hanbiId));
   }
 }

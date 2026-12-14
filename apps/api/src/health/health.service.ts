@@ -3,12 +3,12 @@ import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 
 @Injectable()
 export class HealthService {
-  constructor(private readonly database: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   async check() {
     try {
-      await this.database.ping();
+      await this.drizzleDbProvider.ping();
       return { status: 'ok', database: true };
     } catch {
       throw new ServiceUnavailableException({ status: 'degraded', database: false });

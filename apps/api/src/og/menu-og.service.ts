@@ -15,12 +15,12 @@ export class MenuOgService {
   private readonly pending = new Map<string, Promise<string>>();
 
   constructor(
-    private readonly database: DrizzleDbProvider,
-    private readonly hanbis: HanbiRepository,
-    private readonly menus: MenuReadJoinRepository,
-    private readonly images: MenuOgImageRepository,
-    private readonly storage: R2Storage,
-    private readonly renderer: OgRenderer,
+    private readonly drizzleDbProvider: DrizzleDbProvider,
+    private readonly hanbiRepository: HanbiRepository,
+    private readonly menuReadJoinRepository: MenuReadJoinRepository,
+    private readonly menuOgImageRepository: MenuOgImageRepository,
+    private readonly r2Storage: R2Storage,
+    private readonly ogRenderer: OgRenderer,
   ) {
   }
 
@@ -29,8 +29,8 @@ export class MenuOgService {
   }
 
   private async snapshot(hanbiId: bigint, date: string) {
-    const hanbi = await this.hanbis.findById(hanbiId, true);
-    const menu = await this.menus.findByDate(hanbiId, date);
+    const hanbi = await this.hanbiRepository.findById(hanbiId, true);
+    const menu = await this.menuReadJoinRepository.findByDate(hanbiId, date);
     if (!hanbi || !menu) {
       throw new NotFoundException('식단을 찾을 수 없습니다.');
     }
@@ -45,9 +45,9 @@ export class MenuOgService {
     }
     const promise = (async () => {
       try {
-        return await this.storage.putObject({
+        return await this.r2Storage.putObject({
           key: `og/${hash}.png`,
-          body: await this.renderer.render(input),
+          body: await this.ogRenderer.render(input),
           contentType: 'image/png',
           cacheControl: 'public, max-age=31536000, immutable',
         });
@@ -61,8 +61,8 @@ export class MenuOgService {
 
   async get(hanbiId: bigint, date: string): Promise<MenuOgDto> {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const snapshot = await this.database.withTransaction(() => this.snapshot(hanbiId, date));
-      const cached = await this.images.findByMenuId(snapshot.menu.id);
+      const snapshot = await this.drizzleDbProvider.withTransaction(() => this.snapshot(hanbiId, date));
+      const cached = await this.menuOgImageRepository.findByMenuId(snapshot.menu.id);
       if (cached?.contentHash === snapshot.hash) {
         return { imageUrl: cached.imageUrl, width: OG_WIDTH, height: OG_HEIGHT };
       }
@@ -73,12 +73,12 @@ export class MenuOgService {
         this.logger.warn('식단 OG 생성에 실패했습니다. 다음 요청에서 재시도합니다.');
         return { imageUrl: null, width: OG_WIDTH, height: OG_HEIGHT };
       }
-      const published = await this.database.withTransaction(async () => {
+      const published = await this.drizzleDbProvider.withTransaction(async () => {
         const current = await this.snapshot(hanbiId, date);
         if (current.hash !== snapshot.hash || current.menu.id !== snapshot.menu.id) {
           return false;
         }
-        await this.images.attach(current.menu.id, snapshot.hash, url);
+        await this.menuOgImageRepository.attach(current.menu.id, snapshot.hash, url);
         return true;
       });
       if (published) {

@@ -1,3 +1,5 @@
+import type { UserProfile } from './user.js';
+
 export interface EmailRequest {
   email: string;
 }
@@ -14,7 +16,7 @@ export interface AuthTokenPair {
 }
 
 export interface AuthResult {
-  user: import('./user.js').UserProfile;
+  user: UserProfile;
   tokens: AuthTokenPair;
 }
 

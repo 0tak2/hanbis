@@ -20,25 +20,25 @@ export function serializeMenu(row: MenuReadRow): DailyMenuDto {
 @Injectable()
 export class MenuService {
   constructor(
-    private readonly database: DrizzleDbProvider,
-    private readonly hanbis: HanbiRepository,
-    private readonly menus: DailyMenuRepository,
-    private readonly read: MenuReadJoinRepository,
-    private readonly items: DailyMenuItemRepository,
-    private readonly photos: DailyMenuPhotoRepository,
-    private readonly images: MenuOgImageRepository,
-    private readonly todayMenus: TodayMenuJoinRepository,
+    private readonly drizzleDbProvider: DrizzleDbProvider,
+    private readonly hanbiRepository: HanbiRepository,
+    private readonly dailyMenuRepository: DailyMenuRepository,
+    private readonly menuReadJoinRepository: MenuReadJoinRepository,
+    private readonly dailyMenuItemRepository: DailyMenuItemRepository,
+    private readonly dailyMenuPhotoRepository: DailyMenuPhotoRepository,
+    private readonly menuOgImageRepository: MenuOgImageRepository,
+    private readonly todayMenuJoinRepository: TodayMenuJoinRepository,
   ) {
   }
 
   async today(date: string): Promise<TodayResponseDto> {
-    return { date, hanbis: (await this.todayMenus.list(date, false)).map(({ hanbi, menu }) => ({
+    return { date, hanbis: (await this.todayMenuJoinRepository.list(date, false)).map(({ hanbi, menu }) => ({
       ...serializeHanbi(hanbi), menu: menu ? serializeMenu(menu) : null,
     })) };
   }
 
   async get(hanbiId: bigint, date: string): Promise<DailyMenuDto> {
-    const menu = await this.read.findByDate(hanbiId, date);
+    const menu = await this.menuReadJoinRepository.findByDate(hanbiId, date);
     if (!menu) {
       throw new NotFoundException('식단을 찾을 수 없습니다.');
     }
@@ -46,42 +46,42 @@ export class MenuService {
   }
 
   async history(hanbiId: bigint, limit: number, before?: string): Promise<MenuPageDto> {
-    if (!await this.hanbis.findById(hanbiId)) {
+    if (!await this.hanbiRepository.findById(hanbiId)) {
       throw new NotFoundException('한뷔를 찾을 수 없습니다.');
     }
-    const rows = await this.read.history(hanbiId, limit + 1, before);
+    const rows = await this.menuReadJoinRepository.history(hanbiId, limit + 1, before);
     const items = rows.slice(0, limit);
     return { items: items.map(serializeMenu), nextCursor: rows.length > limit
       ? Buffer.from(items.at(-1)!.mealDate).toString('base64url') : null };
   }
 
   async put(hanbiId: bigint, date: string, input: MenuInputDto): Promise<DailyMenuDto> {
-    return this.database.withTransaction(async () => {
+    return this.drizzleDbProvider.withTransaction(async () => {
       // 부모 행 잠금으로 식단 수정·폐업 처리·OG 게시의 동시 실행을 직렬화한다.
-      if (!await this.hanbis.findById(hanbiId, true)) {
+      if (!await this.hanbiRepository.findById(hanbiId, true)) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
-      const row = await this.menus.upsert(hanbiId, date, input);
-      await this.items.replace(row.id, input.items);
-      await this.photos.replace(row.id, input.photoUrls);
-      await this.images.deleteForMenus([row.id]);
-      return serializeMenu((await this.read.findByDate(hanbiId, date))!);
+      const row = await this.dailyMenuRepository.upsert(hanbiId, date, input);
+      await this.dailyMenuItemRepository.replace(row.id, input.items);
+      await this.dailyMenuPhotoRepository.replace(row.id, input.photoUrls);
+      await this.menuOgImageRepository.deleteForMenus([row.id]);
+      return serializeMenu((await this.menuReadJoinRepository.findByDate(hanbiId, date))!);
     });
   }
 
   async delete(hanbiId: bigint, date: string): Promise<void> {
-    await this.database.withTransaction(async () => {
-      if (!await this.hanbis.findById(hanbiId, true)) {
+    await this.drizzleDbProvider.withTransaction(async () => {
+      if (!await this.hanbiRepository.findById(hanbiId, true)) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
-      const menu = await this.menus.findByDate(hanbiId, date);
+      const menu = await this.dailyMenuRepository.findByDate(hanbiId, date);
       if (!menu) {
         throw new NotFoundException('식단을 찾을 수 없습니다.');
       }
-      await this.items.delete(menu.id);
-      await this.photos.delete(menu.id);
-      await this.images.deleteForMenus([menu.id]);
-      await this.menus.delete(hanbiId, date);
+      await this.dailyMenuItemRepository.delete(menu.id);
+      await this.dailyMenuPhotoRepository.delete(menu.id);
+      await this.menuOgImageRepository.deleteForMenus([menu.id]);
+      await this.dailyMenuRepository.delete(hanbiId, date);
     });
   }
 }

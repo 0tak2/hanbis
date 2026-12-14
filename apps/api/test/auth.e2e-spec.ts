@@ -16,7 +16,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
 import { createClient, type RedisClientType } from 'redis';
+import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
+import { setApiPrefix } from '../src/common/api-prefix.js';
+import { UsersService } from '../src/users/users.service.js';
 
 type HttpResponse<T = unknown> = {
   status: number;
@@ -61,6 +64,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
       )
       .compile();
     const instance = module.createNestApplication({ logger: false });
+    setApiPrefix(instance);
     await instance.listen(0, '127.0.0.1');
     return { app: instance, base: await instance.getUrl() };
   }
@@ -91,7 +95,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
   }
 
   async function signup(email: string, nickname = '테스트 사용자') {
-    return request<AuthResult>('/api/auth/signup', 'POST', {
+    return request<AuthResult>('/api/v1/auth/signup', 'POST', {
       email,
       nickname,
       password: '테스트Password!123',
@@ -99,7 +103,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
   }
 
   async function login(email: string, password = '테스트Password!123') {
-    return request<AuthResult>('/api/auth/login', 'POST', { email, password });
+    return request<AuthResult>('/api/v1/auth/login', 'POST', { email, password });
   }
 
   beforeAll(async () => {
@@ -127,6 +131,10 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     await redisClient.flushDb();
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   afterAll(async () => {
     await productionApp?.close();
     await app?.close();
@@ -138,7 +146,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     await redis?.stop();
   });
 
-  it('개발/test 가입은 JWT 세션을 만들고 프로필 API는 인증과 no-store를 요구한다', async () => {
+  it('개발/test 가입은 JWT 세션을 만들고 내 프로필 API는 인증과 no-store를 요구한다', async () => {
     const created = await signup(' Test.User@Example.COM ');
     expect(created.status).toBe(201);
     expect(created.body.user).toMatchObject({
@@ -149,7 +157,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     expect(created.body.tokens.refreshToken).toEqual(expect.any(String));
     expect(created.cacheControl).toContain('no-store');
 
-    const profile = await request('/api/users/me', 'GET', undefined, {
+    const profile = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
       token: created.body.tokens.accessToken,
     });
     expect(profile.status).toBe(200);
@@ -160,11 +168,46 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
       nickname: '테스트 사용자',
     });
 
-    const unauthorized = await request('/api/users/me');
+    const unauthorized = await request(`/api/v1/users/${created.body.user.id}`);
     expect(unauthorized.status).toBe(401);
     expect(unauthorized.cacheControl).toContain('no-store');
-    const publicMenus = await request('/api/hanbis?date=2026-12-12');
+    const publicMenus = await request('/api/v1/hanbis?date=2026-12-12');
     expect(publicMenus.cacheControl).toBeNull();
+  });
+
+  it('프로필 경로 ID는 유효한 bigint이고 본인 계정만 조회하며 실패 응답도 no-store로 처리한다', async () => {
+    const first = await signup('profile-owner@example.com');
+    const second = await signup('profile-other@example.com');
+    const getProfile = vi.spyOn(app.get(UsersService), 'getProfile');
+
+    const own = await request(`/api/v1/users/${first.body.user.id}`, 'GET', undefined, {
+      token: first.body.tokens.accessToken,
+    });
+    expect(own.status).toBe(200);
+    expect(own.cacheControl).toContain('no-store');
+
+    const other = await request(`/api/v1/users/${second.body.user.id}`, 'GET', undefined, {
+      token: first.body.tokens.accessToken,
+    });
+    expect(other.status).toBe(403);
+    expect(other.cacheControl).toContain('no-store');
+    expect(getProfile).toHaveBeenCalledTimes(1);
+
+    const malformed = await request('/api/v1/users/9223372036854775808', 'GET', undefined, {
+      token: first.body.tokens.accessToken,
+    });
+    expect(malformed.status).toBe(400);
+    expect(malformed.cacheControl).toContain('no-store');
+    expect(getProfile).toHaveBeenCalledTimes(1);
+
+    const unauthenticated = await request('/api/v1/users/not-an-id');
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.cacheControl).toContain('no-store');
+
+    const unversioned = await fetch(`${base}/api/users/1`, {
+      headers: { Authorization: `Bearer ${first.body.tokens.accessToken}` },
+    });
+    expect(unversioned.status).toBe(404);
   });
 
   it('로그인은 계정 존재 여부를 숨기고 정규화한 이메일을 받는다', async () => {
@@ -183,7 +226,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
 
   it('refresh 회전은 이전 토큰 재사용을 거부하고 새 세션도 폐기한다', async () => {
     const created = await signup('refresh@example.com');
-    const rotated = await request<AuthTokenPair>('/api/auth/refresh', 'POST', {
+    const rotated = await request<AuthTokenPair>('/api/v1/auth/refresh', 'POST', {
       refreshToken: created.body.tokens.refreshToken,
     });
     expect(rotated.status).toBe(200);
@@ -191,11 +234,11 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
       created.body.tokens.refreshToken,
     );
 
-    const replay = await request('/api/auth/refresh', 'POST', {
+    const replay = await request('/api/v1/auth/refresh', 'POST', {
       refreshToken: created.body.tokens.refreshToken,
     });
     expect(replay.status).toBe(401);
-    const revoked = await request('/api/users/me', 'GET', undefined, {
+    const revoked = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
       token: rotated.body.accessToken,
     });
     expect(revoked.status).toBe(401);
@@ -203,13 +246,13 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
 
   it('logout은 access·refresh 세션을 폐기하고 access 토큰을 refresh로 거부한다', async () => {
     const created = await signup('logout@example.com');
-    const accessAsRefresh = await request('/api/auth/refresh', 'POST', {
+    const accessAsRefresh = await request('/api/v1/auth/refresh', 'POST', {
       refreshToken: created.body.tokens.accessToken,
     });
     expect(accessAsRefresh.status).toBe(401);
 
     const loggedOut = await request(
-      '/api/auth/logout',
+      '/api/v1/auth/logout',
       'POST',
       undefined,
       { token: created.body.tokens.accessToken },
@@ -217,14 +260,14 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     expect(loggedOut.status).toBe(204);
     expect(
       (
-        await request('/api/users/me', 'GET', undefined, {
+        await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
           token: created.body.tokens.accessToken,
         })
       ).status,
     ).toBe(401);
     expect(
       (
-        await request('/api/auth/refresh', 'POST', {
+        await request('/api/v1/auth/refresh', 'POST', {
           refreshToken: created.body.tokens.refreshToken,
         })
       ).status,
@@ -233,15 +276,15 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
 
   it('production에서도 기존 계정의 로그인·세션·보호 API 접근을 허용한다', async () => {
     const created = await signup('existing-account@example.com');
-    const productionLogin = await request<AuthResult>('/api/auth/login', 'POST', {
+    const productionLogin = await request<AuthResult>('/api/v1/auth/login', 'POST', {
       email: 'existing-account@example.com',
       password: '테스트Password!123',
     }, { target: productionBase });
-    const productionProfile = await request('/api/users/me', 'GET', undefined, {
+    const productionProfile = await request(`/api/v1/users/${created.body.user.id}`, 'GET', undefined, {
       target: productionBase,
       token: created.body.tokens.accessToken,
     });
-    const productionRefresh = await request<AuthTokenPair>('/api/auth/refresh', 'POST', {
+    const productionRefresh = await request<AuthTokenPair>('/api/v1/auth/refresh', 'POST', {
       refreshToken: created.body.tokens.refreshToken,
     }, { target: productionBase });
     expect(productionLogin.status).toBe(200);
@@ -252,7 +295,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
   it('production에서도 기본 가입이 성공하고 계정·세션을 사용할 수 있다', async () => {
     const email = 'production-signup@example.com';
     const response = await request<AuthResult>(
-      '/api/auth/signup',
+      '/api/v1/auth/signup',
       'POST',
       {
         email,
@@ -266,7 +309,7 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
     expect(response.body.tokens.refreshToken).toEqual(expect.any(String));
     const stored = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     expect(stored.rows).toHaveLength(1);
-    const profile = await request('/api/users/me', 'GET', undefined, {
+    const profile = await request(`/api/v1/users/${response.body.user.id}`, 'GET', undefined, {
       target: productionBase,
       token: response.body.tokens.accessToken,
     });

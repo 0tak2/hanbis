@@ -22,6 +22,7 @@ import type { PresignedUploadDto } from '../src/uploads/upload.dto.js';
 import { R2Storage } from '../src/uploads/r2-storage.js';
 import { MenuOgService } from '../src/og/menu-og.service.js';
 import { MenuService } from '../src/menus/menu.service.js';
+import { setApiPrefix } from '../src/common/api-prefix.js';
 
 const key = 'test-admin-key-that-is-at-least-32-characters';
 const date = '2026-11-29';
@@ -45,7 +46,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
       body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, body: (response.status === 204 ? null : await response.json()) as T };
   }
-  const menuPath = () => `/api/admin/hanbis/${hanbi.id}/menus?date=${date}`;
+  const menuPath = () => `/api/v1/admin/hanbis/${hanbi.id}/menus?date=${date}`;
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:17-alpine').withDatabase('hanbis_test').start();
@@ -57,6 +58,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
       .useValue(new ConfigService(configurationSchema.parse({ ...process.env, DATABASE_URL: value })))
       .compile();
     app = testingModule.createNestApplication({ logger: false });
+    setApiPrefix(app);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     database = app.get(DrizzleDbProvider);
@@ -67,7 +69,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   });
   beforeEach(async () => {
     await pool.query('TRUNCATE daily_menu_items, daily_menu_photos, menu_og_images, hanbi_business_days, daily_menus, hanbis RESTART IDENTITY');
-    hanbi = (await request<HanbiDto>('/api/admin/hanbis', 'POST', { name: '테스트 한뷔' })).body;
+    hanbi = (await request<HanbiDto>('/api/v1/admin/hanbis', 'POST', { name: '테스트 한뷔' })).body;
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -136,13 +138,13 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     expect(await hanbis.list()).toHaveLength(3);
   });
   it('모든 관리자 조회·변경에 관리자 인증을 요구한다', async () => {
-    expect((await request('/api/admin/hanbis', 'GET', undefined, false)).status).toBe(401);
-    expect((await request('/api/admin/hanbis', 'POST', { name: 'forbidden' }, false)).status).toBe(401);
-    expect((await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '변경' }, false)).status).toBe(401);
+    expect((await request('/api/v1/admin/hanbis', 'GET', undefined, false)).status).toBe(401);
+    expect((await request('/api/v1/admin/hanbis', 'POST', { name: 'forbidden' }, false)).status).toBe(401);
+    expect((await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '변경' }, false)).status).toBe(401);
     expect((await request(menuPath(), 'PUT', input, false)).status).toBe(401);
     expect((await request(menuPath(), 'DELETE', undefined, false)).status).toBe(401);
-    expect((await request('/api/admin/uploads/presign', 'POST', { contentType: 'image/png', size: 10 }, false)).status).toBe(401);
-    expect((await fetch(`${base}/api/admin/hanbis`, { headers: { 'x-admin-api-key': 'wrong-key' } })).status).toBe(401);
+    expect((await request('/api/v1/admin/uploads/presign', 'POST', { contentType: 'image/png', size: 10 }, false)).status).toBe(401);
+    expect((await fetch(`${base}/api/v1/admin/hanbis`, { headers: { 'x-admin-api-key': 'wrong-key' } })).status).toBe(401);
   });
   it('트랜잭션 종료 후 유출된 비동기 DB 접근을 거부한다', async () => {
     let release!: () => void;
@@ -160,7 +162,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     await expect(late).rejects.toThrow('종료된 트랜잭션');
   });
   it('DB 외래 키 없이 서비스에서 존재하지 않는 부모를 거부한다', async () => {
-    expect((await request('/api/admin/hanbis/999/menus?date=2026-11-29', 'PUT', input)).status).toBe(404);
+    expect((await request('/api/v1/admin/hanbis/999/menus?date=2026-11-29', 'PUT', input)).status).toBe(404);
     expect((await pool.query('SELECT * FROM daily_menus')).rows).toHaveLength(0);
   });
   it('사진 순서를 보존하고 R2 확인 없이 정규화하여 저장한다', async () => {
@@ -171,56 +173,56 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     expect(response.body.photoUrls).toEqual(photos);
     expect(response.body.ogImageUrl).toBeNull();
     expect(put).not.toHaveBeenCalled();
-    expect((await request(`/api/hanbis/${hanbi.id}/menus?date=${date}`)).body).toEqual(response.body);
-    expect((await request('/api/admin/uploads/1/complete', 'POST', {})).status).toBe(404);
+    expect((await request(`/api/v1/hanbis/${hanbi.id}/menus?date=${date}`)).body).toEqual(response.body);
+    expect((await request('/api/v1/admin/uploads/1/complete', 'POST', {})).status).toBe(404);
   });
   it('동시 수정에도 식단 ID를 유지하고 자식 항목을 교체한다', async () => {
     const first = await request<DailyMenuDto>(menuPath(), 'PUT', input);
     await Promise.all([1, 2, 3].map((index) => request(menuPath(), 'PUT', { ...input, items: [`메뉴 ${index}`] })));
-    const final = await request<DailyMenuDto>(`/api/hanbis/${hanbi.id}/menus?date=${date}`);
+    const final = await request<DailyMenuDto>(`/api/v1/hanbis/${hanbi.id}/menus?date=${date}`);
     expect(final.body.id).toBe(first.body.id);
     expect((await pool.query('SELECT * FROM daily_menus')).rows).toHaveLength(1);
     expect((await pool.query('SELECT * FROM daily_menu_items')).rows).toHaveLength(1);
   });
   it('안전한 정수 범위를 넘는 ID를 문자열로 보존한다', async () => {
     await pool.query("INSERT INTO hanbis(id, name) VALUES (9007199254740993, '큰 ID')");
-    const response = await request<HanbiDto>('/api/hanbis/9007199254740993');
+    const response = await request<HanbiDto>('/api/v1/hanbis/9007199254740993');
     expect(response.body.id).toBe('9007199254740993');
-    expect((await request('/api/admin/hanbis/9007199254740993/menus?date=2026-11-29', 'PUT', input)).status).toBe(200);
+    expect((await request('/api/v1/admin/hanbis/9007199254740993/menus?date=2026-11-29', 'PUT', input)).status).toBe(200);
   });
   it('날짜별 페이지를 조회하고 폐업 매장 이력을 유지한다', async () => {
     for (const day of ['2026-11-27', '2026-11-28', date]) {
-      await request(`/api/admin/hanbis/${hanbi.id}/menus?date=${day}`, 'PUT', input);
+      await request(`/api/v1/admin/hanbis/${hanbi.id}/menus?date=${day}`, 'PUT', input);
     }
-    const first = await request<MenuPageDto>(`/api/hanbis/${hanbi.id}/menus?limit=2`);
-    const second = await request<MenuPageDto>(`/api/hanbis/${hanbi.id}/menus?limit=2&cursor=${first.body.nextCursor}`);
+    const first = await request<MenuPageDto>(`/api/v1/hanbis/${hanbi.id}/menus?limit=2`);
+    const second = await request<MenuPageDto>(`/api/v1/hanbis/${hanbi.id}/menus?limit=2&cursor=${first.body.nextCursor}`);
     expect([...first.body.items, ...second.body.items].map((item) => item.mealDate)).toEqual([date, '2026-11-28', '2026-11-27']);
     expect(second.body.nextCursor).toBeNull();
-    expect((await request<TodayResponseDto>(`/api/hanbis?date=${date}`)).body.hanbis[0].menu?.mealDate).toBe(date);
-    await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { isClosed: true });
-    expect((await request<TodayResponseDto>(`/api/hanbis?date=${date}`)).body.hanbis).toEqual([]);
-    expect((await request<HanbiDto>(`/api/hanbis/${hanbi.id}`)).body.isClosed).toBe(true);
-    expect((await request(`/api/hanbis/${hanbi.id}/menus?date=${date}`)).status).toBe(200);
-    expect((await request<HanbiDto[]>('/api/admin/hanbis')).body).toHaveLength(1);
+    expect((await request<TodayResponseDto>(`/api/v1/hanbis?date=${date}`)).body.hanbis[0].menu?.mealDate).toBe(date);
+    await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { isClosed: true });
+    expect((await request<TodayResponseDto>(`/api/v1/hanbis?date=${date}`)).body.hanbis).toEqual([]);
+    expect((await request<HanbiDto>(`/api/v1/hanbis/${hanbi.id}`)).body.isClosed).toBe(true);
+    expect((await request(`/api/v1/hanbis/${hanbi.id}/menus?date=${date}`)).status).toBe(200);
+    expect((await request<HanbiDto[]>('/api/v1/admin/hanbis')).body).toHaveLength(1);
   });
   it('요청을 검증하고 기존 좌표와 수정 내용을 병합한다', async () => {
-    expect((await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { latitude: 37 })).status).toBe(400);
-    expect((await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { latitude: 37, longitude: 127 })).status).toBe(200);
-    const renamed = await request<HanbiDto>(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '새 이름' });
+    expect((await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { latitude: 37 })).status).toBe(400);
+    expect((await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { latitude: 37, longitude: 127 })).status).toBe(200);
+    const renamed = await request<HanbiDto>(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '새 이름' });
     expect(renamed.body.latitude).toBe(37);
-    for (const path of ['/api/hanbis?date=2026-02-30', '/api/hanbis/9223372036854775808',
-      `/api/hanbis/${hanbi.id}/menus?limit=51`, `/api/hanbis/${hanbi.id}/menus?cursor=garbage`]) {
+    for (const path of ['/api/v1/hanbis?date=2026-02-30', '/api/v1/hanbis/9223372036854775808',
+      `/api/v1/hanbis/${hanbi.id}/menus?limit=51`, `/api/v1/hanbis/${hanbi.id}/menus?cursor=garbage`]) {
       expect((await request(path)).status).toBe(400);
     }
     expect((await request(menuPath(), 'PUT', { ...input, photoUrls: ['https://evil.example/a.jpg'] })).status).toBe(400);
   });
   it('업로드 URL을 발급하고 식단 삭제 시 자식만 함께 삭제한다', async () => {
-    const upload = await request<PresignedUploadDto>('/api/admin/uploads/presign', 'POST', { contentType: 'image/png', size: 123 });
+    const upload = await request<PresignedUploadDto>('/api/v1/admin/uploads/presign', 'POST', { contentType: 'image/png', size: 123 });
     expect(upload.status).toBe(200);
     expect(upload.body.cdnUrl).toContain('/food-photos/');
     await request(menuPath(), 'PUT', input);
     expect((await request(menuPath(), 'DELETE')).status).toBe(204);
-    expect((await request(`/api/hanbis/${hanbi.id}/menus?date=${date}`)).status).toBe(404);
+    expect((await request(`/api/v1/hanbis/${hanbi.id}/menus?date=${date}`)).status).toBe(404);
     for (const table of ['daily_menu_items', 'daily_menu_photos', 'menu_og_images']) {
       expect((await pool.query(`SELECT * FROM ${table}`)).rows).toHaveLength(0);
     }
@@ -228,7 +230,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   it('OG를 지연 생성하고 동시 요청을 합치며 URL을 재사용한다', async () => {
     const upload = vi.spyOn(storage, 'putObject').mockImplementation(async ({ key }) => storage.url(key));
     await request(menuPath(), 'PUT', input);
-    const path = `/api/hanbis/${hanbi.id}/menus/og?date=${date}`;
+    const path = `/api/v1/hanbis/${hanbi.id}/menus/og?date=${date}`;
     const results = await Promise.all([request<MenuOgDto>(path), request<MenuOgDto>(path)]);
     expect(results[0].body.imageUrl).toMatch(/\/og\/[a-f0-9]{64}\.png$/);
     expect(results[0].body).toEqual(results[1].body);
@@ -239,12 +241,12 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   it('식단과 매장명 변경 시 OG 캐시를 무효화한다', async () => {
     vi.spyOn(storage, 'putObject').mockImplementation(async ({ key }) => storage.url(key));
     await request(menuPath(), 'PUT', input);
-    const path = `/api/hanbis/${hanbi.id}/menus/og?date=${date}`;
+    const path = `/api/v1/hanbis/${hanbi.id}/menus/og?date=${date}`;
     const first = await request<MenuOgDto>(path);
     await request(menuPath(), 'PUT', { ...input, items: ['새 메뉴'] });
     const second = await request<MenuOgDto>(path);
     expect(second.body.imageUrl).not.toBe(first.body.imageUrl);
-    await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '변경한 매장명' });
+    await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', { name: '변경한 매장명' });
     expect((await read.findByDate(BigInt(hanbi.id), date))?.ogImageUrl).toBeNull();
     expect((await request<MenuOgDto>(path)).body.imageUrl).not.toBe(second.body.imageUrl);
   });
@@ -276,32 +278,34 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   });
   it('DB 상태만 점검하고 장애 시 503을 반환한다', async () => {
     expect((await request('/health')).body).toEqual({ status: 'ok', database: true });
+    expect((await fetch(`${base}/api/v1/health`)).status).toBe(404);
+    expect((await fetch(`${base}/api/hanbis?date=2026-11-29`)).status).toBe(404);
     vi.spyOn(database, 'ping').mockRejectedValueOnce(new Error('DB down'));
     expect((await request('/health')).status).toBe(503);
   });
   it('영업일의 미확인·빈 배열·등록 상태를 구분하고 식단 없는 매장도 조회한다', async () => {
-    const path = `/api/admin/hanbis/${hanbi.id}`;
-    expect((await request<HanbiDto>(`/api/hanbis/${hanbi.id}`)).body.businessDays).toBeNull();
+    const path = `/api/v1/admin/hanbis/${hanbi.id}`;
+    expect((await request<HanbiDto>(`/api/v1/hanbis/${hanbi.id}`)).body.businessDays).toBeNull();
     expect((await request<HanbiDto>(path, 'PATCH', { businessDays: [] })).body.businessDays).toEqual([]);
     expect((await request<HanbiDto>(path, 'PATCH', { businessDays: [5, 1, 3] })).body.businessDays).toEqual([1, 3, 5]);
     expect((await pool.query('SELECT day FROM hanbi_business_days ORDER BY day')).rows).toEqual([{ day: 1 }, { day: 3 }, { day: 5 }]);
     expect((await request<HanbiDto>(path, 'PATCH', { businessDays: null })).body.businessDays).toBeNull();
     expect((await pool.query('SELECT * FROM hanbi_business_days')).rows).toEqual([]);
-    const response = await request<TodayResponseDto>(`/api/hanbis?date=${date}`);
+    const response = await request<TodayResponseDto>(`/api/v1/hanbis?date=${date}`);
     expect(response.status).toBe(200);
     expect(response.body.hanbis[0].menu).toBeNull();
   });
 
   it('날짜 쿼리와 자원별 관리자 요청을 검증한다', async () => {
     for (const value of ['', '?date=2026-02-30', '?date=invalid']) {
-      expect((await request(`/api/admin/hanbis/${hanbi.id}/menus${value}`, 'PUT', input)).status).toBe(400);
-      expect((await request(`/api/admin/hanbis/${hanbi.id}/menus${value}`, 'DELETE')).status).toBe(400);
+      expect((await request(`/api/v1/admin/hanbis/${hanbi.id}/menus${value}`, 'PUT', input)).status).toBe(400);
+      expect((await request(`/api/v1/admin/hanbis/${hanbi.id}/menus${value}`, 'DELETE')).status).toBe(400);
     }
-    expect((await request(`/api/hanbis/${hanbi.id}/menus/og`)).status).toBe(400);
-    expect((await request('/api/admin/hanbis', 'POST', { name: '' })).status).toBe(400);
-    expect((await request(`/api/admin/hanbis/${hanbi.id}`, 'PATCH', {})).status).toBe(400);
-    expect((await request('/api/admin/uploads/presign', 'POST', { contentType: 'image/svg+xml', size: 10 })).status).toBe(400);
-    expect((await request('/api/hanbis/999')).status).toBe(404);
+    expect((await request(`/api/v1/hanbis/${hanbi.id}/menus/og`)).status).toBe(400);
+    expect((await request('/api/v1/admin/hanbis', 'POST', { name: '' })).status).toBe(400);
+    expect((await request(`/api/v1/admin/hanbis/${hanbi.id}`, 'PATCH', {})).status).toBe(400);
+    expect((await request('/api/v1/admin/uploads/presign', 'POST', { contentType: 'image/svg+xml', size: 10 })).status).toBe(400);
+    expect((await request('/api/v1/hanbis/999')).status).toBe(404);
   });
 
   it('후속 마이그레이션이 기존 배열 순서·영업일·OG 캐시를 보존한다', async () => {

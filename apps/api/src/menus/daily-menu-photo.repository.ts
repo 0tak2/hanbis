@@ -5,17 +5,17 @@ import { dailyMenuPhotos } from '../database/schema.js';
 
 @Injectable()
 export class DailyMenuPhotoRepository {
-  constructor(private readonly database: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   async replace(id: bigint, values: string[]) {
     await this.delete(id);
     if (values.length) {
-      await this.database.db.insert(dailyMenuPhotos).values(values.map((value, position) => ({ menuId: id, position, url: value })));
+      await this.drizzleDbProvider.db.insert(dailyMenuPhotos).values(values.map((value, position) => ({ menuId: id, position, url: value })));
     }
   }
 
   async delete(id: bigint) {
-    await this.database.db.delete(dailyMenuPhotos).where(eq(dailyMenuPhotos.menuId, id));
+    await this.drizzleDbProvider.db.delete(dailyMenuPhotos).where(eq(dailyMenuPhotos.menuId, id));
   }
 }

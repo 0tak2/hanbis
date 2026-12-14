@@ -53,11 +53,13 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/auth/signup` | 이메일·비밀번호 기본 가입 |
-| `POST /api/auth/login` | 이메일·비밀번호 로그인 |
-| `POST /api/auth/refresh` | refresh token 회전 |
-| `POST /api/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
-| `GET /api/users/me` | 인증 사용자 프로필 조회 |
+| `POST /api/v1/auth/signup` | 이메일·비밀번호 기본 가입 |
+| `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
+| `POST /api/v1/auth/refresh` | refresh token 회전 |
+| `POST /api/v1/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
+| `GET /api/v1/users/:id` | 경로 사용자 ID가 인증된 사용자와 일치할 때 프로필 조회 |
+
+애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며, 로그인 사용자가 경로의 ID와 다르면 프로필 조회를 거부합니다.
 
 기본 가입과 기존 계정의 로그인, 토큰 갱신 및 보호 API 접근은 `NODE_ENV`와 관계없이 동일하게 처리합니다.
 

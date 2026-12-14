@@ -18,21 +18,21 @@ export function serializeHanbi(row: HanbiReadRow): HanbiDto {
 @Injectable()
 export class HanbiService {
   constructor(
-    private readonly database: DrizzleDbProvider,
-    private readonly hanbis: HanbiRepository,
-    private readonly read: HanbiReadJoinRepository,
-    private readonly days: HanbiBusinessDayRepository,
-    private readonly images: MenuOgImageRepository,
-    private readonly menus: DailyMenuRepository,
+    private readonly drizzleDbProvider: DrizzleDbProvider,
+    private readonly hanbiRepository: HanbiRepository,
+    private readonly hanbiReadJoinRepository: HanbiReadJoinRepository,
+    private readonly hanbiBusinessDayRepository: HanbiBusinessDayRepository,
+    private readonly menuOgImageRepository: MenuOgImageRepository,
+    private readonly dailyMenuRepository: DailyMenuRepository,
   ) {
   }
 
   async list(): Promise<HanbiDto[]> {
-    return (await this.read.list()).map(serializeHanbi);
+    return (await this.hanbiReadJoinRepository.list()).map(serializeHanbi);
   }
 
   async get(id: bigint): Promise<HanbiDto> {
-    const row = await this.read.findById(id);
+    const row = await this.hanbiReadJoinRepository.findById(id);
     if (!row) {
       throw new NotFoundException('한뷔를 찾을 수 없습니다.');
     }
@@ -40,30 +40,30 @@ export class HanbiService {
   }
 
   async create(input: CreateHanbiDto): Promise<HanbiDto> {
-    return this.database.withTransaction(async () => {
+    return this.drizzleDbProvider.withTransaction(async () => {
       const validated = validate(coordinatesSchema, input);
-      const row = await this.hanbis.create(validated);
-      await this.days.replace(row.id, validated.businessDays ?? []);
+      const row = await this.hanbiRepository.create(validated);
+      await this.hanbiBusinessDayRepository.replace(row.id, validated.businessDays ?? []);
       return this.get(row.id);
     });
   }
 
   async update(id: bigint, input: PatchHanbiDto): Promise<HanbiDto> {
-    return this.database.withTransaction(async () => {
-      const locked = await this.hanbis.findById(id, true);
-      const current = locked && await this.read.findById(id);
+    return this.drizzleDbProvider.withTransaction(async () => {
+      const locked = await this.hanbiRepository.findById(id, true);
+      const current = locked && await this.hanbiReadJoinRepository.findById(id);
       if (!current) {
         throw new NotFoundException('한뷔를 찾을 수 없습니다.');
       }
       validate(coordinatesSchema, { name: current.name, address: current.address, latitude: current.latitude,
         longitude: current.longitude, businessDays: current.businessDays, businessHours: current.businessHours,
         isClosed: current.isClosed, ...input });
-      await this.hanbis.update(id, input);
+      await this.hanbiRepository.update(id, input);
       if (input.businessDays !== undefined) {
-        await this.days.replace(id, input.businessDays ?? []);
+        await this.hanbiBusinessDayRepository.replace(id, input.businessDays ?? []);
       }
       if (input.name !== undefined && input.name !== current.name) {
-        await this.images.deleteForMenus((await this.menus.listIds(id)).map((menu) => menu.id));
+        await this.menuOgImageRepository.deleteForMenus((await this.dailyMenuRepository.listIds(id)).map((menu) => menu.id));
       }
       return this.get(id);
     });

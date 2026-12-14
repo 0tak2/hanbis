@@ -18,28 +18,28 @@ export interface RehashPasswordInput {
 
 @Injectable()
 export class UsersRepository {
-  constructor(private readonly provider: DrizzleDbProvider) {
+  constructor(private readonly drizzleDbProvider: DrizzleDbProvider) {
   }
 
   async findByEmail(email: string, forUpdate = false): Promise<UserRow | undefined> {
-    const query = this.provider.db.select().from(users).where(eq(users.email, email)).limit(1);
+    const query = this.drizzleDbProvider.db.select().from(users).where(eq(users.email, email)).limit(1);
     const rows = forUpdate ? await query.for('update') : await query;
     return rows[0];
   }
 
   async findById(id: bigint, forUpdate = false): Promise<UserRow | undefined> {
-    const query = this.provider.db.select().from(users).where(eq(users.id, id)).limit(1);
+    const query = this.drizzleDbProvider.db.select().from(users).where(eq(users.id, id)).limit(1);
     const rows = forUpdate ? await query.for('update') : await query;
     return rows[0];
   }
 
   async create(input: CreateUserInput): Promise<UserRow> {
-    const [row] = await this.provider.db.insert(users).values(input).returning();
+    const [row] = await this.drizzleDbProvider.db.insert(users).values(input).returning();
     return row;
   }
 
   async rehashPasswordIfUnchanged(input: RehashPasswordInput): Promise<UserRow | undefined> {
-    const [row] = await this.provider.db.update(users).set({
+    const [row] = await this.drizzleDbProvider.db.update(users).set({
       passwordHash: input.newPasswordHash,
       updatedAt: new Date(),
     }).where(and(

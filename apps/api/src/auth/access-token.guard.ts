@@ -8,9 +8,9 @@ import { AuthTokenService } from './auth-token.service.js';
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
   constructor(
-    private readonly tokens: AuthTokenService,
-    private readonly sessions: AuthRedisStore,
-    private readonly users: UsersRepository,
+    private readonly authTokenService: AuthTokenService,
+    private readonly authRedisStore: AuthRedisStore,
+    private readonly usersRepository: UsersRepository,
   ) {
   }
 
@@ -23,15 +23,15 @@ export class AccessTokenGuard implements CanActivate {
     }
     let claims;
     try {
-      claims = await this.tokens.verifyAccess(match[1]);
+      claims = await this.authTokenService.verifyAccess(match[1]);
     } catch {
       throw new UnauthorizedException('인증이 필요합니다.');
     }
     let session;
     let user;
     try {
-      session = await this.sessions.getSession(authSessionKey(claims.sessionId));
-      user = await this.users.findById(BigInt(claims.userId));
+      session = await this.authRedisStore.getSession(authSessionKey(claims.sessionId));
+      user = await this.usersRepository.findById(BigInt(claims.userId));
     } catch {
       throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
     }
