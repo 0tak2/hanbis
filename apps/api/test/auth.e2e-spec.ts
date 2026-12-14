@@ -18,7 +18,6 @@ import { resolve } from 'node:path';
 import { createClient, type RedisClientType } from 'redis';
 import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
-import { setApiPrefix } from '../src/common/api-prefix.js';
 import { UsersService } from '../src/users/users.service.js';
 
 type HttpResponse<T = unknown> = {
@@ -64,7 +63,6 @@ describe('사용자 인증 HTTP e2e (layer2)', () => {
       )
       .compile();
     const instance = module.createNestApplication({ logger: false });
-    setApiPrefix(instance);
     await instance.listen(0, '127.0.0.1');
     return { app: instance, base: await instance.getUrl() };
   }

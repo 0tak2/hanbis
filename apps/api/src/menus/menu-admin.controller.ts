@@ -6,7 +6,7 @@ import { AdminApiKeyGuard } from '../auth/admin-api-key.guard.js';
 import { createMenuSchema } from './menu.dto.js';
 import { MenuService } from './menu.service.js';
 
-@Controller('admin/hanbis/:id/menus')
+@Controller('api/v1/admin/hanbis/:id/menus')
 @UseGuards(AdminApiKeyGuard)
 export class MenuAdminController {
   constructor(private readonly menuService: MenuService, private readonly configService: ConfigService<Configuration, true>) {

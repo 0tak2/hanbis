@@ -4,7 +4,7 @@ import { AdminApiKeyGuard } from '../auth/admin-api-key.guard.js';
 import { hanbiSchema, patchHanbiSchema } from './hanbi.dto.js';
 import { HanbiService } from './hanbi.service.js';
 
-@Controller('admin/hanbis')
+@Controller('api/v1/admin/hanbis')
 @UseGuards(AdminApiKeyGuard)
 export class HanbiAdminController {
   constructor(private readonly hanbiService: HanbiService) {

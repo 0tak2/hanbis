@@ -3,7 +3,7 @@ import { dateSchema, validate } from '../common/validation.js';
 import { koreaDate } from '../time.js';
 import { MenuService } from './menu.service.js';
 
-@Controller('hanbis')
+@Controller('api/v1/hanbis')
 export class TodayMenuController {
   constructor(private readonly menuService: MenuService) {
   }

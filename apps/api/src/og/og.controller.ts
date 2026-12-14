@@ -2,7 +2,7 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { dateSchema, idSchema, validate } from '../common/validation.js';
 import { MenuOgService } from './menu-og.service.js';
 
-@Controller('hanbis/:id/menus/og')
+@Controller('api/v1/hanbis/:id/menus/og')
 export class OgController {
   constructor(private readonly menuOgService: MenuOgService) {
   }

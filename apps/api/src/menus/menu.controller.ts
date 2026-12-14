@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { dateSchema, decodeCursor, idSchema, validate } from '../common/validation.js';
 import { MenuService } from './menu.service.js';
 
-@Controller('hanbis/:id/menus')
+@Controller('api/v1/hanbis/:id/menus')
 export class MenuController {
   constructor(private readonly menuService: MenuService) {
   }

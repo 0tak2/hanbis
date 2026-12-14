@@ -7,7 +7,7 @@ import { AuthService } from './auth.service.js';
 import { loginCredentialsSchema, refreshTokensSchema, signupSchema } from './auth.dto.js';
 import { UserOriginGuard } from './user-origin.guard.js';
 
-@Controller('auth')
+@Controller('api/v1/auth')
 @UseGuards(UserOriginGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {

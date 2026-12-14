@@ -22,7 +22,6 @@ import type { PresignedUploadDto } from '../src/uploads/upload.dto.js';
 import { R2Storage } from '../src/uploads/r2-storage.js';
 import { MenuOgService } from '../src/og/menu-og.service.js';
 import { MenuService } from '../src/menus/menu.service.js';
-import { setApiPrefix } from '../src/common/api-prefix.js';
 
 const key = 'test-admin-key-that-is-at-least-32-characters';
 const date = '2026-11-29';
@@ -58,7 +57,6 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
       .useValue(new ConfigService(configurationSchema.parse({ ...process.env, DATABASE_URL: value })))
       .compile();
     app = testingModule.createNestApplication({ logger: false });
-    setApiPrefix(app);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     database = app.get(DrizzleDbProvider);

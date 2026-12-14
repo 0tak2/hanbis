@@ -4,7 +4,7 @@ import type { AuthenticatedRequest } from '../auth/auth-request.js';
 import { idSchema, validate } from '../common/validation.js';
 import { UsersService } from './users.service.js';
 
-@Controller('users/:id')
+@Controller('api/v1/users/:id')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {
   }
