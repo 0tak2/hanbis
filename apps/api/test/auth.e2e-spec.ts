@@ -20,7 +20,7 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient, type RedisClientType } from 'redis';
 import { decodeJwt, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
 import { vi } from 'vitest';
@@ -93,7 +93,7 @@ describe('사용자 인증 HTTP e2e', () => {
 
   async function sendCode(purpose: EmailPurpose, email: string) {
     const response = await request<{ message: string }>(
-      `/api/v1/auth/${purpose === 'signup' ? 'signup/send-email-verification' : purpose + '/request'}`,
+      `/api/v1/auth/${purpose}/send-email-verification`,
       'POST',
       { email },
     );
@@ -113,7 +113,7 @@ describe('사용자 인증 HTTP e2e', () => {
     const { code } = await sendCode(purpose, email);
     expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/);
     const response = await request<{ verificationToken: string }>(
-      `/api/v1/auth/${purpose === 'signup' ? 'signup/verify-email-code' : purpose + '/verify'}`,
+      `/api/v1/auth/${purpose}/verify-email-code`,
       'POST',
       { email, code },
     );
@@ -453,6 +453,19 @@ describe('사용자 인증 HTTP e2e', () => {
     ).toHaveLength(0);
   });
 
+
+  it('가입 코드는 Redis에 목적과 이메일을 포함한 SHA-256 값으로만 저장한다', async () => {
+    const email = 'digest@example.com';
+    const { code } = await sendCode('signup', email);
+    expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+    const stored = await redisClient.get(`auth:challenge:signup:${hash(email)}`);
+    expect(stored).not.toBeNull();
+    expect(JSON.parse(stored!).digest).toBe(hash(`signup:${email}:${code}`));
+    expect(stored).not.toContain(code!);
+    expect((await request('/api/v1/auth/signup/request', 'POST', { email })).status).toBe(404);
+    expect((await request('/api/v1/auth/signup/verify', 'POST', { email, code })).status).toBe(404);
+  });
 
   it('인증 코드 오류 다섯 번 뒤에는 같은 코드를 사용할 수 없다', async () => {
     await sendCode('signup', 'locked@example.com');
