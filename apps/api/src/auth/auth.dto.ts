@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { emailSchema, newPasswordSchema, nicknameSchema } from '../common/auth-validation.js';
 
 export const emailRequestSchema = z.strictObject({ email: emailSchema });
-export const emailCodeVerificationSchema = z.strictObject({ email: emailSchema, code: z.string().regex(/^\d{6}$/) });
+export const emailCodeVerificationSchema = z.strictObject({ email: emailSchema, code: z.string().regex(/^[A-Za-z0-9_-]{22}$/) });
 export const signupCompletionSchema = z.strictObject({
   verificationToken: z.string().min(32).max(256),
   nickname: nicknameSchema,

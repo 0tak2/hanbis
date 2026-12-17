@@ -54,8 +54,8 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/v1/auth/signup/request` | 가입 인증 코드 요청 |
-| `POST /api/v1/auth/signup/verify` | 코드 검증 및 5분 가입 검증 토큰 발급 |
+| `POST /api/v1/auth/signup/send-email-verification` | 가입 인증 코드 요청 |
+| `POST /api/v1/auth/signup/verify-email-code` | 코드 검증 및 5분 가입 검증 토큰 발급 |
 | `POST /api/v1/auth/signup/complete` | 검증 토큰, 닉네임, 비밀번호로 가입 완료 |
 | `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
 | `POST /api/v1/auth/refresh` | refresh token 회전 |
@@ -76,4 +76,4 @@ WHERE id = 123
 
 보안 스탬프는 토큰 발급 시 계정 상태를 기록하고, 이후 값이 바뀌면 기존 토큰을 거부하는 비교 값입니다.
 
-비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 Redis에서 HMAC digest로 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.
+비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 16바이트 난수를 Base64url로 인코딩한 대소문자 구분 22자 문자열입니다. Redis에는 목적, 이메일, 코드를 합친 값의 SHA-256 digest를 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.

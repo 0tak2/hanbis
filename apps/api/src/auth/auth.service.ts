@@ -1,8 +1,6 @@
-import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
-import type { Configuration } from '../config.js';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import type { UserRow } from '../database/schema.js';
 import { UsersRepository } from '../users/users.repository.js';
@@ -14,10 +12,7 @@ import { AuthTokenService } from './auth-token.service.js';
 
 @Injectable()
 export class AuthService {
-  private readonly challengeSecret: Uint8Array;
-
   constructor(
-    config: ConfigService<Configuration, true>,
     private readonly drizzleDbProvider: DrizzleDbProvider,
     private readonly usersRepository: UsersRepository,
     private readonly authPasswordService: AuthPasswordService,
@@ -25,7 +20,6 @@ export class AuthService {
     private readonly authEmailService: AuthEmailService,
     private readonly authTokenService: AuthTokenService,
   ) {
-    this.challengeSecret = new TextEncoder().encode(config.get('AUTH_CHALLENGE_SECRET', { infer: true }));
   }
 
   async requestSignupCode(emailInput: string, ipAddress: string) {
@@ -53,7 +47,7 @@ export class AuthService {
     const user = await this.usersRepository.findByEmail(email);
     const shouldSend = !user;
     if (shouldSend) {
-      const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+      const code = randomBytes(16).toString('base64url');
       const emailHash = this.hashKey(email);
       try {
         const stored = await this.authRedisStore.createChallenge({
@@ -144,7 +138,7 @@ export class AuthService {
   }
 
   private challengeDigest(email: string, code: string): string {
-    return createHmac('sha256', this.challengeSecret).update(`signup:${email}:${code}`).digest('hex');
+    return this.hashKey(`signup:${email}:${code}`);
   }
 
   async login(emailInput: string, password: string, ipAddress: string): Promise<AuthResult> {

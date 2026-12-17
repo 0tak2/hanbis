@@ -13,13 +13,13 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {
   }
 
-  @Post('signup/request')
+  @Post('signup/send-email-verification')
   @HttpCode(HttpStatus.OK)
   requestSignup(@Body() body: unknown, @Req() request: Request) {
     return this.authService.requestSignupCode(validate(emailRequestSchema, body).email, request.ip ?? 'unknown');
   }
 
-  @Post('signup/verify')
+  @Post('signup/verify-email-code')
   @HttpCode(HttpStatus.OK)
   verifySignup(@Body() body: unknown, @Req() request: Request) {
     const input = validate(emailCodeVerificationSchema, body);

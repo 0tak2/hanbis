@@ -6,7 +6,6 @@ export const configurationSchema = z.object({
   REDIS_URL: z.string().min(1),
   AUTH_ACCESS_TOKEN_SECRET: z.string().min(32),
   AUTH_REFRESH_TOKEN_SECRET: z.string().min(32),
-  AUTH_CHALLENGE_SECRET: z.string().min(32),
   AUTH_ISSUER: z.string().min(1),
   AUTH_AUDIENCE: z.string().min(1),
   RESEND_API_KEY: z.string().min(1),

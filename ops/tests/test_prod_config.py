@@ -25,7 +25,6 @@ def valid_config():
                     "ADMIN_API_KEY": "b" * 64,
                     "AUTH_ACCESS_TOKEN_SECRET": "c" * 64,
                     "AUTH_REFRESH_TOKEN_SECRET": "e" * 64,
-                    "AUTH_CHALLENGE_SECRET": "f" * 64,
                     "RESEND_API_KEY": "re_test-key",
                     "EMAIL_FROM": "hanbis <no-reply@example.com>",
                     "AUTH_ISSUER": "https://api.hanbis.example.com",

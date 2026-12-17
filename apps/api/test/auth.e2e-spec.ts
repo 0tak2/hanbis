@@ -93,7 +93,7 @@ describe('사용자 인증 HTTP e2e', () => {
 
   async function sendCode(purpose: EmailPurpose, email: string) {
     const response = await request<{ message: string }>(
-      `/api/v1/auth/${purpose === 'signup' ? 'signup' : purpose}/request`,
+      `/api/v1/auth/${purpose === 'signup' ? 'signup/send-email-verification' : purpose + '/request'}`,
       'POST',
       { email },
     );
@@ -111,9 +111,9 @@ describe('사용자 인증 HTTP e2e', () => {
 
   async function verifyCode(purpose: EmailPurpose, email: string) {
     const { code } = await sendCode(purpose, email);
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/);
     const response = await request<{ verificationToken: string }>(
-      `/api/v1/auth/${purpose === 'signup' ? 'signup' : purpose}/verify`,
+      `/api/v1/auth/${purpose === 'signup' ? 'signup/verify-email-code' : purpose + '/verify'}`,
       'POST',
       { email, code },
     );
@@ -423,15 +423,15 @@ describe('사용자 인증 HTTP e2e', () => {
     const known = await sendCode('signup', 'present@example.com');
     const unknown = await sendCode('signup', 'missing@example.com');
     expect(known.response.body).toEqual(unknown.response.body);
-    const existingWrongCode = oldCode === '000000' ? '000001' : '000000';
-    const unknownWrongCode = unknown.code === '000000' ? '000001' : '000000';
+    const existingWrongCode = oldCode === 'A'.repeat(22) ? 'B'.repeat(22) : 'A'.repeat(22);
+    const unknownWrongCode = unknown.code === 'A'.repeat(22) ? 'B'.repeat(22) : 'A'.repeat(22);
     const existingVerification = await request(
-      '/api/v1/auth/signup/verify',
+      '/api/v1/auth/signup/verify-email-code',
       'POST',
       { email: 'present@example.com', code: existingWrongCode },
     );
     const unknownVerification = await request(
-      '/api/v1/auth/signup/verify',
+      '/api/v1/auth/signup/verify-email-code',
       'POST',
       { email: 'missing@example.com', code: unknownWrongCode },
     );
@@ -457,14 +457,14 @@ describe('사용자 인증 HTTP e2e', () => {
   it('인증 코드 오류 다섯 번 뒤에는 같은 코드를 사용할 수 없다', async () => {
     await sendCode('signup', 'locked@example.com');
     const correctCode = sentCodes[0].code;
-    const wrongCode = correctCode === '000000' ? '000001' : '000000';
+    const wrongCode = correctCode === 'A'.repeat(22) ? 'B'.repeat(22) : 'A'.repeat(22);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      await request('/api/v1/auth/signup/verify', 'POST', {
+      await request('/api/v1/auth/signup/verify-email-code', 'POST', {
         email: 'locked@example.com',
         code: wrongCode,
       });
     }
-    const locked = await request('/api/v1/auth/signup/verify', 'POST', {
+    const locked = await request('/api/v1/auth/signup/verify-email-code', 'POST', {
       email: 'locked@example.com',
       code: correctCode,
     });
@@ -585,14 +585,14 @@ describe('사용자 인증 HTTP e2e', () => {
 
   it('메일 전송 장애에도 회원가입 요청의 일반 응답을 유지한다', async () => {
     const baseline = await request<{ message: string }>(
-      '/api/v1/auth/signup/request',
+      '/api/v1/auth/signup/send-email-verification',
       'POST',
       { email: 'mail-baseline@example.com' },
     );
     sentCodes.length = 0;
     emailSender.sendCode.mockRejectedValueOnce(new Error('Resend unavailable'));
     const response = await request<{ message: string }>(
-      '/api/v1/auth/signup/request',
+      '/api/v1/auth/signup/send-email-verification',
       'POST',
       { email: 'mail-failure@example.com' },
     );
@@ -660,7 +660,7 @@ describe('사용자 인증 HTTP e2e', () => {
       now,
     });
 
-    const signupRequest = await request('/api/v1/auth/signup/request', 'POST', { email });
+    const signupRequest = await request('/api/v1/auth/signup/send-email-verification', 'POST', { email });
     const testLogin = await login(email);
     const productionLogin = await request('/api/v1/auth/login', 'POST', {
       email,

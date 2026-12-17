@@ -37,7 +37,8 @@ export class AuthEmailService {
         from: this.from,
         to: email,
         subject: 'hanbis 회원가입 인증',
-        html: `<p>인증 코드: <strong>${code}</strong></p><p>10분 안에 입력해 주세요.</p>`,
+        text: `인증 코드: ${code}\n10분 안에 대소문자를 구분하여 입력해 주세요.`,
+        html: `<p>인증 코드: <strong>${code}</strong></p><p>10분 안에 대소문자를 구분하여 입력해 주세요.</p>`,
       }, {
         idempotencyKey: createHash('sha256').update(`${purpose}:${email}:${code}`).digest('hex'),
       });
