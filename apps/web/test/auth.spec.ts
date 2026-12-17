@@ -59,12 +59,14 @@ async function requestSignupCode(page: Page, email: string) {
   await field(page, "이메일").fill(email);
   await page.getByRole("button", { name: "인증 코드 보내기" }).click();
   await expect(field(page, "인증 코드")).toBeVisible();
+  await expect(page.getByText(`입력한 이메일 주소: ${email}`)).toBeVisible();
+  await expect(page.getByText("메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.")).toBeVisible();
   await field(page, "인증 코드").fill("123456");
   await page.getByRole("button", { name: "코드 확인" }).click();
-  await expect(field(page, "인증 코드")).toHaveAccessibleDescription(/인증 코드 22자를 입력해 주세요/);
+  await expect(field(page, "인증 코드")).toHaveAccessibleDescription(/메일에서 받은 22자 인증 코드를 그대로 입력해 주세요/);
   await field(page, "인증 코드").fill(testEmailCode.toLowerCase());
   await page.getByRole("button", { name: "코드 확인" }).click();
-  await expect(page.getByText("인증 코드를 확인해 주세요.")).toBeVisible();
+  await expect(page.getByText("인증 코드가 올바르지 않거나 만료되었습니다.")).toBeVisible();
   await field(page, "인증 코드").fill(testEmailCode);
   await page.getByRole("button", { name: "코드 확인" }).click();
 }
@@ -269,11 +271,11 @@ test("계정에서 닉네임·비밀번호를 바꾸고 탈퇴한다", async ({ 
   await fillLogin(page, "account@example.com", newPassword);
   await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
 
-  await field(page, "현재 비밀번호 확인").fill(newPassword);
-  await field(page, "계정 탈퇴를 확인했습니다").check();
+  await field(page, "탈퇴할 계정의 비밀번호").fill(newPassword);
+  await field(page, "계정 탈퇴에 동의합니다").check();
   await page.getByRole("button", { name: "계정 탈퇴" }).click();
   await expect(
-    page.getByRole("heading", { name: "계정 탈퇴를 완료했습니다" }),
+    page.getByRole("heading", { name: "계정 탈퇴가 완료되었습니다" }),
   ).toBeVisible();
   expect(await storedPair(page)).toBeNull();
 });

@@ -9,6 +9,12 @@ export class ApiResponseError extends Error {
   }
 }
 
+export function authErrorMessage(error: unknown) {
+  return error instanceof ApiResponseError && error.message
+    ? error.message
+    : '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
+
 type JsonRequest = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal; expectedPair?: AuthTokenPair };
 type RefreshOutcome = { pair: AuthTokenPair } | { unauthenticated: true } | { identityChanged: true };
 
@@ -55,7 +61,7 @@ function refreshPair(current: AuthTokenPair): Promise<RefreshOutcome> {
       const next = await parseResponse<AuthTokenPair>(response);
       if (!isSameTokenFamily(latest, next)) {
         await clearTokenPair(latest);
-        throw new ApiResponseError(502, '인증 갱신 응답을 확인할 수 없습니다. 다시 로그인해 주세요.');
+        throw new ApiResponseError(502, '로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
       }
       return replaceTokenPairIfCurrent(latest, next);
     };
@@ -76,7 +82,7 @@ function refreshPair(current: AuthTokenPair): Promise<RefreshOutcome> {
 
 async function send<T>(path: string, pair: AuthTokenPair | null, request: JsonRequest, retry: boolean): Promise<T> {
   if (request.expectedPair && (!pair || !isSameTokenFamily(request.expectedPair, pair))) {
-    throw new ApiResponseError(409, '로그인 상태가 변경되어 요청을 중단했습니다. 다시 시도해 주세요.');
+    throw new ApiResponseError(409, '로그인 상태가 바뀌었습니다. 다시 시도해 주세요.');
   }
   const headers = new Headers();
   if (request.body !== undefined) headers.set('content-type', 'application/json');
@@ -92,11 +98,11 @@ async function send<T>(path: string, pair: AuthTokenPair | null, request: JsonRe
   if (response.status === 401 && retry && pair) {
     const latest = readLatestTokenPair();
     if (latest && latest.accessToken !== pair.accessToken) {
-      if (!isSameTokenFamily(pair, latest)) throw new ApiResponseError(409, '로그인 상태가 변경되어 요청을 중단했습니다. 다시 시도해 주세요.');
+      if (!isSameTokenFamily(pair, latest)) throw new ApiResponseError(409, '로그인 상태가 바뀌었습니다. 다시 시도해 주세요.');
       return send(path, latest, request, false);
     }
     const outcome = await refreshPair(pair);
-    if ('identityChanged' in outcome) throw new ApiResponseError(409, '로그인 상태가 변경되어 요청을 중단했습니다. 다시 시도해 주세요.');
+    if ('identityChanged' in outcome) throw new ApiResponseError(409, '로그인 상태가 바뀌었습니다. 다시 시도해 주세요.');
     if (!('pair' in outcome)) throw new ApiResponseError(401, '로그인이 필요합니다.');
     return send(path, outcome.pair, request, false);
   }

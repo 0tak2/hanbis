@@ -39,7 +39,7 @@ type Gate = {
 export const testEmailCode = "AbCdEfGhIjKlMnOpQr_9-z";
 
 const responseMessage =
-  "요청을 처리했습니다. 대상 계정이 확인되면 안내를 보냈습니다.";
+  "메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.";
 
 function tokenFor(
   userId: string,
@@ -375,7 +375,7 @@ export class AuthApiServer {
         .trim()
         .toLowerCase();
       if (this.codes.get(`${purpose}:${email}`) !== body.code) {
-        respond(response, 400, { message: "인증 코드를 확인해 주세요." });
+        respond(response, 400, { message: "인증 코드가 올바르지 않거나 만료되었습니다." });
         return;
       }
       const verificationToken = `grant-${purpose}-${email}`;
@@ -390,7 +390,7 @@ export class AuthApiServer {
     ) {
       const grant = this.grants.get(String(body.verificationToken ?? ""));
       if (!grant || grant.purpose !== "signup") {
-        respond(response, 400, { message: "인증을 다시 진행해 주세요." });
+        respond(response, 400, { message: "이메일 인증을 다시 해 주세요." });
         return;
       }
       const account = this.addUser(
@@ -415,7 +415,7 @@ export class AuthApiServer {
         !account ||
         account.withdrawn
       ) {
-        respond(response, 400, { message: "인증을 다시 진행해 주세요." });
+        respond(response, 400, { message: "이메일 인증을 다시 해 주세요." });
         return;
       }
       account.password = String(body.newPassword ?? "");
@@ -431,7 +431,7 @@ export class AuthApiServer {
       const grant = this.grants.get(String(body.verificationToken ?? ""));
       const account = grant && this.accounts.get(grant.email);
       if (!grant || grant.purpose !== "recovery" || !account?.withdrawn) {
-        respond(response, 400, { message: "인증을 다시 진행해 주세요." });
+        respond(response, 400, { message: "이메일 인증을 다시 해 주세요." });
         return;
       }
       account.withdrawn = false;
@@ -449,7 +449,7 @@ export class AuthApiServer {
     if (record.method === "POST" && record.path === "/api/v1/auth/logout") {
       const owner = this.ownerFromAuthorization(record.authorization);
       if (!owner) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       this.revokedSessions.add(owner.sessionId);
@@ -464,7 +464,7 @@ export class AuthApiServer {
         this.expiredAccessTokens.has(record.authorization!.slice(7)) ||
         this.revokedSessions.has(owner.sessionId)
       ) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       if (owner.userId !== requestedUserId) {
@@ -479,7 +479,7 @@ export class AuthApiServer {
       }
       const account = this.userById.get(owner.userId);
       if (!account || account.withdrawn) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       respond(response, 200, account.user);
@@ -490,7 +490,7 @@ export class AuthApiServer {
       const owner = this.ownerFromAuthorization(record.authorization);
       const account = owner && this.userById.get(owner.userId);
       if (!account || this.revokedSessions.has(owner.sessionId)) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       if (owner.userId !== requestedUserId) {
@@ -516,7 +516,7 @@ export class AuthApiServer {
       const owner = this.ownerFromAuthorization(record.authorization);
       const account = owner && this.userById.get(owner.userId);
       if (!owner || !account) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       if (owner.userId !== requestedUserId) {
@@ -549,7 +549,7 @@ export class AuthApiServer {
       const owner = this.ownerFromAuthorization(record.authorization);
       const account = owner && this.userById.get(owner.userId);
       if (!owner || !account) {
-        respond(response, 401, { message: "로그인이 필요합니다." });
+        respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
         return;
       }
       if (owner.userId !== requestedUserId) {
@@ -583,7 +583,7 @@ export class AuthApiServer {
   ) {
     if (this.refreshFailureStatus) {
       respond(response, this.refreshFailureStatus, {
-        message: "인증 서비스를 사용할 수 없습니다.",
+        message: "인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
       });
       return;
     }
@@ -602,7 +602,7 @@ export class AuthApiServer {
     }
     const account = this.userById.get(owner.userId);
     if (!account || account.withdrawn) {
-      respond(response, 401, { message: "로그인이 필요합니다." });
+      respond(response, 401, { message: "로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요." });
       return;
     }
     respond(response, 200, this.issuePair(account.user.id, owner.sessionId));

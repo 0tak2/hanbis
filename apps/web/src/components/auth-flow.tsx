@@ -13,7 +13,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { authApi, ApiResponseError } from '../lib/auth-api';
+import { authApi, ApiResponseError, authErrorMessage } from '../lib/auth-api';
 import { saveTokenPair } from '../lib/auth-session';
 import { validateNicknameLength, validatePasswordLength } from '../lib/auth-form-validation';
 
@@ -45,7 +45,7 @@ export function AuthFlow({ mode }: { mode: Mode }) {
       setStage('code');
       setCooldown(60);
     },
-    onError: (error) => setErrorMessage(messageFor(error)),
+    onError: (error) => setErrorMessage(authErrorMessage(error)),
   });
   const verifyCode = useMutation({
     mutationFn: ({ email, code }: { email: string; code: string }) => mode === 'signup'
@@ -56,11 +56,11 @@ export function AuthFlow({ mode }: { mode: Mode }) {
       setVerificationToken(token);
       setStage('details');
     },
-    onError: (error) => setErrorMessage(messageFor(error)),
+    onError: (error) => setErrorMessage(authErrorMessage(error)),
   });
   const complete = useMutation({
     mutationFn: async (values: Fields) => {
-      if (!verificationToken) throw new ApiResponseError(400, '이메일 인증을 다시 진행해 주세요.');
+      if (!verificationToken) throw new ApiResponseError(400, '이메일 인증을 다시 해 주세요.');
       if (mode === 'signup') return authApi.completeSignup({ verificationToken, nickname: values.nickname, password: values.newPassword });
       if (mode === 'recovery') return authApi.completeRecovery({ verificationToken, newPassword: values.newPassword });
       await authApi.completePasswordReset({ verificationToken, newPassword: values.newPassword });
@@ -77,7 +77,7 @@ export function AuthFlow({ mode }: { mode: Mode }) {
         setStage('done');
       }
     },
-    onError: (error) => setErrorMessage(messageFor(error)),
+    onError: (error) => setErrorMessage(authErrorMessage(error)),
   });
   const login = useMutation({
     mutationFn: authApi.login,
@@ -85,7 +85,7 @@ export function AuthFlow({ mode }: { mode: Mode }) {
       await saveTokenPair(result.tokens);
       router.replace('/account');
     },
-    onError: (error) => setErrorMessage(messageFor(error)),
+    onError: (error) => setErrorMessage(authErrorMessage(error)),
   });
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export function AuthFlow({ mode }: { mode: Mode }) {
     label="이메일" type="email" autoComplete="email" htmlName="email" isRequired width="100%" value={field.value}
     onChange={(value) => field.onChange(value)} status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
   />} />;
-  const codeField = <Controller control={form.control} name="code" rules={{ required: '이메일로 받은 인증 코드를 입력해 주세요.', pattern: { value: /^[A-Za-z0-9_-]{22}$/, message: '인증 코드 22자를 입력해 주세요.' } }} render={({ field, fieldState }) => <TextInput
+  const codeField = <Controller control={form.control} name="code" rules={{ required: '이메일로 받은 인증 코드를 입력해 주세요.', pattern: { value: /^[A-Za-z0-9_-]{22}$/, message: '메일에서 받은 22자 인증 코드를 그대로 입력해 주세요.' } }} render={({ field, fieldState }) => <TextInput
     label="인증 코드" type="text" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} autoComplete="one-time-code" htmlName="code" isRequired width="100%" value={field.value}
     onChange={(value) => field.onChange(value)} status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
   />} />;
@@ -153,11 +153,11 @@ export function AuthFlow({ mode }: { mode: Mode }) {
         <Button label="인증 코드 보내기" type="submit" variant="primary" size="lg" width="100%" isLoading={requestCode.isPending} />
       </VStack>
     </form>
-    <Text color="secondary">계정이 확인되면 이메일로 인증 코드를 보냅니다. 도착하지 않으면 스팸함도 확인해 주세요.</Text>
     {mode === 'signup' ? <Text color="secondary">이미 계정이 있나요? <Link href="/login">로그인</Link></Text> : <Link href="/login">로그인으로 돌아가기</Link>}
   </AuthFrame>;
 
-  if (stage === 'code') return <AuthFrame title="이메일 인증" description={`인증 코드를 ${form.getValues('email')} 주소로 보냈습니다.`} error={errorMessage}>
+  if (stage === 'code') return <AuthFrame title="이메일 인증" description={`입력한 이메일 주소: ${form.getValues('email')}`} error={errorMessage}>
+    <Text color="secondary">{requestCode.data?.message ?? '메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.'}</Text>
     <form noValidate onSubmit={form.handleSubmit(({ email, code }) => { setErrorMessage(null); verifyCode.mutate({ email, code }); })}>
       <VStack gap={4}>
         {codeField}
@@ -181,11 +181,6 @@ export function AuthFlow({ mode }: { mode: Mode }) {
     </form>
     <Button label="이메일 인증 다시 하기" variant="ghost" onClick={changeEmail} />
   </AuthFrame>;
-}
-
-function messageFor(error: unknown) {
-  if (error instanceof Error) return error.message;
-  return '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 }
 
 function AuthFrame({ title, description, error, children }: { title: string; description: string; error?: string | null; children: React.ReactNode }) {

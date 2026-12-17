@@ -13,7 +13,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { authApi } from '../lib/auth-api';
+import { authApi, authErrorMessage } from '../lib/auth-api';
 import { clearTokenFamily, getAuthSessionSnapshot, getTokenFamily, isSameTokenFamily, readLatestTokenPair, subscribeAuthSession, type TokenFamily } from '../lib/auth-session';
 import { queryKeys } from '../lib/query-keys';
 import { useAuthSession, useCurrentUser } from '../lib/auth-queries';
@@ -71,17 +71,17 @@ export function AccountSettings() {
       queryClient.setQueryData(queryKeys.private.me(profile.id, family.sessionId), profile);
       setMessage('닉네임을 변경했습니다.');
     },
-    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(errorMessage(reason)); },
+    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(authErrorMessage(reason)); },
   });
   const changePassword = useMutation({
     mutationFn: ({ currentPassword, newPassword, expectedPair }: { currentPassword: string; newPassword: string; expectedPair: NonNullable<typeof pair> }) => authApi.changePassword({ currentPassword, newPassword }, expectedPair),
     onSuccess: (_data, variables) => completeTerminalAction('password', variables.expectedPair),
-    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(errorMessage(reason)); },
+    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(authErrorMessage(reason)); },
   });
   const withdraw = useMutation({
     mutationFn: ({ currentPassword, expectedPair }: { currentPassword: string; expectedPair: NonNullable<typeof pair> }) => authApi.withdraw({ currentPassword }, expectedPair),
     onSuccess: (_data, variables) => completeTerminalAction('withdraw', variables.expectedPair),
-    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(errorMessage(reason)); },
+    onError: (reason, variables) => { if (isSameTokenFamily(variables.expectedPair, readLatestTokenPair())) setMessage(authErrorMessage(reason)); },
   });
 
   async function completeTerminalAction(kind: TerminalCompletion['kind'], expectedPair: NonNullable<typeof pair>) {
@@ -117,14 +117,14 @@ export function AccountSettings() {
   </VStack>;
 
   if (withdrawn) return <VStack gap={3} padding={6}>
-    <Heading level={2}>계정 탈퇴를 완료했습니다</Heading>
+    <Heading level={2}>계정 탈퇴가 완료되었습니다</Heading>
     <Text>계정은 영구 삭제 전까지 이메일 인증으로 복구할 수 있습니다.</Text>
     <Button label="계정 복구" onClick={() => router.replace('/recovery')} />
   </VStack>;
 
   if (isLoading || !user) return <VStack gap={3} padding={6}>
-    {error && <Banner status="error" title={errorMessage(error)} />}
-    <Text>{error ? '계정 정보를 불러오지 못했습니다.' : '계정 정보를 불러오고 있어요.'}</Text>
+    {error && <Banner status="error" title={authErrorMessage(error)} />}
+    <Text>{error ? '계정 정보를 불러오지 못했습니다.' : '계정 정보를 불러오는 중입니다.'}</Text>
     {error && <Button label="다시 시도" onClick={() => void refetch()} />}
   </VStack>;
 
@@ -160,9 +160,9 @@ export function AccountSettings() {
       <VStack gap={3}>
         <Heading level={2}>계정 탈퇴</Heading>
         <Text>탈퇴한 계정은 로그인할 수 없습니다. 영구 삭제 전까지 이메일 인증으로 복구할 수 있습니다.</Text>
-        <PasswordField control={withdrawForm.control} name="currentPassword" label="현재 비밀번호 확인" autocomplete="current-password" />
+        <PasswordField control={withdrawForm.control} name="currentPassword" label="탈퇴할 계정의 비밀번호" autocomplete="current-password" />
         <Controller control={withdrawForm.control} name="confirm" rules={{ validate: (value) => value || '탈퇴 확인을 선택해 주세요.' }} render={({ field, fieldState }) => <VStack gap={1}>
-          <CheckboxInput label="계정 탈퇴를 확인했습니다" value={field.value} onChange={field.onChange} />
+          <CheckboxInput label="계정 탈퇴에 동의합니다" value={field.value} onChange={field.onChange} />
           {fieldState.error && <Text>{fieldState.error.message}</Text>}
         </VStack>} />
         <Button label="계정 탈퇴" type="submit" variant="destructive" isDisabled={!withdrawalConfirmed} isLoading={withdraw.isPending} />
@@ -178,12 +178,8 @@ function PasswordField<T extends FieldValues>({ control, name, label, autocomple
   autocomplete: string;
   validate?: (value: string) => true | string;
 }) {
-  return <Controller control={control} name={name} rules={{ required: '입력해 주세요.', validate }} render={({ field, fieldState }) => <TextInput
+  return <Controller control={control} name={name} rules={{ required: `${label}를 입력해 주세요.`, validate }} render={({ field, fieldState }) => <TextInput
     label={label} type="password" autoComplete={autocomplete} htmlName={name} isRequired width="100%" value={field.value} onChange={(value) => field.onChange(value)}
     status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
   />} />;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 }

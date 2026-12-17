@@ -25,7 +25,7 @@ export function useCurrentUser() {
       const family = getTokenFamily(pair);
       const user = await authApi.me(signal, pair ?? undefined);
       if (!isSameTokenFamily(pair, readLatestTokenPair()) || family?.userId !== user.id) {
-        throw new ApiResponseError(409, '로그인 상태가 변경되어 요청을 중단했습니다.');
+        throw new ApiResponseError(409, '로그인 상태가 바뀌었습니다. 다시 시도해 주세요.');
       }
       return user;
     },
