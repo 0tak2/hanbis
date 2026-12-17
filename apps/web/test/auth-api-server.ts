@@ -36,6 +36,8 @@ type Gate = {
   wait: Promise<void>;
 };
 
+export const testEmailCode = "AbCdEfGhIjKlMnOpQr_9-z";
+
 const responseMessage =
   "요청을 처리했습니다. 대상 계정이 확인되면 안내를 보냈습니다.";
 
@@ -346,7 +348,7 @@ export class AuthApiServer {
     const [purpose, action] = authPath.split("/");
     if (
       record.method === "POST" &&
-      action === "request" &&
+      action === "send-email-verification" &&
       ["signup", "password-reset", "recovery"].includes(purpose)
     ) {
       const email = String(body.email ?? "")
@@ -359,14 +361,14 @@ export class AuthApiServer {
           : purpose === "password-reset"
             ? Boolean(account && !account.withdrawn)
             : Boolean(account?.withdrawn);
-      if (eligible) this.codes.set(`${purpose}:${email}`, "654321");
+      if (eligible) this.codes.set(`${purpose}:${email}`, testEmailCode);
       respond(response, 200, { message: responseMessage });
       return;
     }
 
     if (
       record.method === "POST" &&
-      action === "verify" &&
+      action === "verify-email-code" &&
       ["signup", "password-reset", "recovery"].includes(purpose)
     ) {
       const email = String(body.email ?? "")

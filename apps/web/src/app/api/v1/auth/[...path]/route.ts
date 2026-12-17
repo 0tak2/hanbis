@@ -2,9 +2,9 @@ import { proxyApiRequest } from '../../../../../lib/api-proxy';
 
 const allowedPaths = new Set([
   'login', 'logout', 'refresh',
-  'signup/request', 'signup/verify', 'signup/complete',
-  'password-reset/request', 'password-reset/verify', 'password-reset/complete',
-  'recovery/request', 'recovery/verify', 'recovery/complete',
+  'signup/send-email-verification', 'signup/verify-email-code', 'signup/complete',
+  'password-reset/send-email-verification', 'password-reset/verify-email-code', 'password-reset/complete',
+  'recovery/send-email-verification', 'recovery/verify-email-code', 'recovery/complete',
 ]);
 
 async function forward(request: Request, context: { params: Promise<{ path: string[] }> }) {

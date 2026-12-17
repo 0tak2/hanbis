@@ -123,14 +123,14 @@ function authenticatedUserRequest<T>(suffix: '' | '/password', request: JsonRequ
 
 export const authApi = {
   login: (body: { email: string; password: string }) => publicRequest<AuthResult>('/api/v1/auth/login', { method: 'POST', body }),
-  requestSignupCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/signup/request', { method: 'POST', body }),
-  verifySignupCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/signup/verify', { method: 'POST', body }),
+  requestSignupCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/signup/send-email-verification', { method: 'POST', body }),
+  verifySignupCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/signup/verify-email-code', { method: 'POST', body }),
   completeSignup: (body: { verificationToken: string; nickname: string; password: string }) => publicRequest<AuthResult>('/api/v1/auth/signup/complete', { method: 'POST', body }),
-  requestPasswordResetCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/password-reset/request', { method: 'POST', body }),
-  verifyPasswordResetCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/password-reset/verify', { method: 'POST', body }),
+  requestPasswordResetCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/password-reset/send-email-verification', { method: 'POST', body }),
+  verifyPasswordResetCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/password-reset/verify-email-code', { method: 'POST', body }),
   completePasswordReset: (body: { verificationToken: string; newPassword: string }) => publicRequest<void>('/api/v1/auth/password-reset/complete', { method: 'POST', body }),
-  requestRecoveryCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/recovery/request', { method: 'POST', body }),
-  verifyRecoveryCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/recovery/verify', { method: 'POST', body }),
+  requestRecoveryCode: (body: { email: string }) => publicRequest<{ message: string }>('/api/v1/auth/recovery/send-email-verification', { method: 'POST', body }),
+  verifyRecoveryCode: (body: { email: string; code: string }) => publicRequest<{ verificationToken: string }>('/api/v1/auth/recovery/verify-email-code', { method: 'POST', body }),
   completeRecovery: (body: { verificationToken: string; newPassword: string }) => publicRequest<AuthResult>('/api/v1/auth/recovery/complete', { method: 'POST', body }),
   logoutCaptured: async (accessToken: string) => {
     try {

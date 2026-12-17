@@ -31,7 +31,7 @@ pnpm --filter @hanbis/web dev
 - `/account`: 닉네임 변경, 비밀번호 변경, 계정 탈퇴
 
 Cache Components와 Partial Prefetching을 사용합니다. 식단은 `connection()` 이후 요청마다 조회하고, 공유 크롤러에는 초기 HTML에 OG 메타데이터를 포함해 응답합니다.
-인증 토큰은 access·refresh pair 하나를 `hanbis.auth.v1` 키로 브라우저 `localStorage`에 저장합니다. 인증 요청은 중앙 API 모듈을 통해 보내며, 사용자 전용 React Query 캐시는 로그인 세션 단위로 분리합니다. 이메일 검증 토큰은 인증 흐름이 진행되는 동안 메모리에만 유지합니다.
+인증 토큰은 access·refresh pair 하나를 `hanbis.auth.v1` 키로 브라우저 `localStorage`에 저장합니다. 인증 요청은 중앙 API 모듈을 통해 보내며, 사용자 전용 React Query 캐시는 로그인 세션 단위로 분리합니다. 이메일 검증 토큰은 인증 흐름이 진행되는 동안 메모리에만 유지합니다. 가입·비밀번호 재설정·계정 복구는 `send-email-verification`으로 메일을 요청하고 대소문자를 구분하는 22자 코드를 `verify-email-code`로 검증한 뒤 `complete`로 완료합니다.
 
 ## 빌드와 검증
 

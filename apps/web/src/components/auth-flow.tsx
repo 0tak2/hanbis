@@ -100,9 +100,9 @@ export function AuthFlow({ mode }: { mode: Mode }) {
     label="이메일" type="email" autoComplete="email" htmlName="email" isRequired width="100%" value={field.value}
     onChange={(value) => field.onChange(value)} status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
   />} />;
-  const codeField = <Controller control={form.control} name="code" rules={{ required: '이메일로 받은 인증 코드를 입력해 주세요.', pattern: { value: /^\d{6}$/, message: '인증 코드 6자리를 입력해 주세요.' } }} render={({ field, fieldState }) => <TextInput
-    label="인증 코드" type="text" inputMode="numeric" autoComplete="one-time-code" htmlName="code" isRequired width="100%" value={field.value}
-    onChange={(value) => field.onChange(value.replace(/\D/g, '').slice(0, 6))} status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
+  const codeField = <Controller control={form.control} name="code" rules={{ required: '이메일로 받은 인증 코드를 입력해 주세요.', pattern: { value: /^[A-Za-z0-9_-]{22}$/, message: '인증 코드 22자를 입력해 주세요.' } }} render={({ field, fieldState }) => <TextInput
+    label="인증 코드" type="text" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} autoComplete="one-time-code" htmlName="code" isRequired width="100%" value={field.value}
+    onChange={(value) => field.onChange(value)} status={fieldState.error ? { type: 'error', message: fieldState.error.message } : undefined}
   />} />;
   const newPasswordFields = <VStack gap={3}>
     <Controller control={form.control} name="newPassword" rules={{ required: '새 비밀번호를 입력해 주세요.', validate: validatePasswordLength }} render={({ field, fieldState }) => <TextInput

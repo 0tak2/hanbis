@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { AuthApiServer, type TestTokenPair } from "./auth-api-server";
+import { AuthApiServer, testEmailCode, type TestTokenPair } from "./auth-api-server";
 
 const authStorageKey = "hanbis.auth.v1";
 const defaultPassword = "HanbisPassword!123";
@@ -59,7 +59,13 @@ async function requestSignupCode(page: Page, email: string) {
   await field(page, "이메일").fill(email);
   await page.getByRole("button", { name: "인증 코드 보내기" }).click();
   await expect(field(page, "인증 코드")).toBeVisible();
-  await field(page, "인증 코드").fill("654321");
+  await field(page, "인증 코드").fill("123456");
+  await page.getByRole("button", { name: "코드 확인" }).click();
+  await expect(field(page, "인증 코드")).toHaveAccessibleDescription(/인증 코드 22자를 입력해 주세요/);
+  await field(page, "인증 코드").fill(testEmailCode.toLowerCase());
+  await page.getByRole("button", { name: "코드 확인" }).click();
+  await expect(page.getByText("인증 코드를 확인해 주세요.")).toBeVisible();
+  await field(page, "인증 코드").fill(testEmailCode);
   await page.getByRole("button", { name: "코드 확인" }).click();
 }
 
