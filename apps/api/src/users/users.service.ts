@@ -10,7 +10,7 @@ export class UsersService {
   async getProfile(id: bigint, securityStamp: number) {
     const row = await this.usersRepository.findById(id);
     if (!row || row.withdrawnAt || row.securityStamp !== securityStamp) {
-      throw new UnauthorizedException('인증 정보가 만료되었습니다.');
+      throw new UnauthorizedException('로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.');
     }
     return serializeUser(row);
   }

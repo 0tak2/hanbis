@@ -19,7 +19,7 @@ export class UserOriginGuard implements CanActivate {
     const methodHasBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
       && (Number(request.headers['content-length'] ?? 0) > 0 || typeof request.headers['transfer-encoding'] === 'string');
     if (methodHasBody && !request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
-      throw new ForbiddenException('JSON 요청만 허용합니다.');
+      throw new ForbiddenException('JSON 형식으로 요청해 주세요.');
     }
     return true;
   }

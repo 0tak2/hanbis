@@ -42,7 +42,7 @@ export class AuthService {
       if (error instanceof HttpException) {
         throw error;
       }
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     const user = await this.usersRepository.findByEmail(email);
     const shouldSend = !user;
@@ -60,10 +60,10 @@ export class AuthService {
           await this.authEmailService.sendCode(email, code, 'signup').catch(() => undefined);
         }
       } catch {
-        throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+        throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
       }
     }
-    return { message: '요청을 처리했습니다. 대상 계정이 확인되면 안내를 보냈습니다.' };
+    return { message: '메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.' };
   }
 
   async verifySignupCode(emailInput: string, code: string, ipAddress: string) {
@@ -89,10 +89,10 @@ export class AuthService {
         ttlSeconds: 300,
       });
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (result !== 'verified') {
-      throw new BadRequestException('인증 코드가 만료되었거나 올바르지 않습니다.');
+      throw new BadRequestException('인증 코드가 올바르지 않거나 만료되었습니다.');
     }
     return { verificationToken: token };
   }
@@ -100,7 +100,7 @@ export class AuthService {
   async completeSignup(input: { verificationToken: string; nickname: string; password: string }): Promise<AuthResult> {
     const grant = await this.consumeSignupGrant(input.verificationToken);
     if (grant.userId !== null || grant.securityStamp !== null) {
-      throw new BadRequestException('인증을 다시 진행해 주세요.');
+      throw new BadRequestException('이메일 인증을 다시 해 주세요.');
     }
     const passwordHash = await this.authPasswordService.hash(input.password);
     const nickname = input.nickname.normalize('NFC').trim();
@@ -129,10 +129,10 @@ export class AuthService {
     try {
       grant = await this.authRedisStore.consumeGrant(`auth:grant:${this.hashKey(token)}`, 'signup');
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (!grant) {
-      throw new BadRequestException('인증을 다시 진행해 주세요.');
+      throw new BadRequestException('이메일 인증을 다시 해 주세요.');
     }
     return grant;
   }
@@ -184,7 +184,7 @@ export class AuthService {
     try {
       claims = await this.authTokenService.verifyRefresh(refreshToken);
     } catch {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     const sessionKey = authSessionKey(claims.sessionId);
     let user: UserRow | undefined;
@@ -193,21 +193,21 @@ export class AuthService {
       user = await this.usersRepository.findById(BigInt(claims.userId));
       session = await this.authRedisStore.getSession(sessionKey);
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (!user || user.withdrawnAt || !user.emailVerifiedAt || user.securityStamp !== claims.securityStamp
       || !session || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp || session.expiresAt !== claims.expiresAt) {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     const nextJti = this.authTokenService.newTokenId();
     let rotation;
     try {
       rotation = await this.authRedisStore.rotateSession(sessionKey, claims.jti, nextJti);
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (rotation !== 'rotated') {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     try {
       return await this.createTokenPair({
@@ -218,7 +218,7 @@ export class AuthService {
       });
     } catch {
       await this.authRedisStore.deleteSession(sessionKey).catch(() => undefined);
-      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+      throw new ServiceUnavailableException('로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -226,7 +226,7 @@ export class AuthService {
     try {
       await this.authRedisStore.deleteSession(authSessionKey(sessionId));
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -249,7 +249,7 @@ export class AuthService {
       return { user: serializeUser(user), tokens };
     } catch {
       await this.authRedisStore.deleteSession(authSessionKey(sessionId)).catch(() => undefined);
-      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+      throw new ServiceUnavailableException('로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -300,7 +300,7 @@ export class AuthService {
       if (error instanceof Error && error.message === 'RATE_LIMIT') {
         throw new HttpException('요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
       }
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 

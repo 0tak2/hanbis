@@ -423,6 +423,7 @@ describe('사용자 인증 HTTP e2e', () => {
     const known = await sendCode('signup', 'present@example.com');
     const unknown = await sendCode('signup', 'missing@example.com');
     expect(known.response.body).toEqual(unknown.response.body);
+    expect(known.response.body.message).toBe('메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.');
     const existingWrongCode = oldCode === 'A'.repeat(22) ? 'B'.repeat(22) : 'A'.repeat(22);
     const unknownWrongCode = unknown.code === 'A'.repeat(22) ? 'B'.repeat(22) : 'A'.repeat(22);
     const existingVerification = await request(
