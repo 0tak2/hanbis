@@ -74,6 +74,6 @@ WHERE id = 123
   AND withdrawn_at IS NULL;
 ```
 
-보안 스탬프는 토큰 발급 시 계정 상태를 기록하고, 이후 값이 바뀌면 기존 토큰을 거부하는 비교 값입니다.
+`securityStamp`는 기존 인증을 무효화하기 위한 사용자별 정수 버전 카운터이며 0에서 시작합니다. 발급한 JWT의 서명된 `stamp` 클레임과 Redis 세션에 값을 복사하고, 보호 API 접근과 토큰 갱신 시 DB의 현재 값과 비교하고 값이 다르면 요청을 거부합니다. JWT 서명 키는 이 카운터와 별개입니다. 가입 이메일 확인은 아직 사용자 ID와 스탬프가 없는 상태로 진행합니다.
 
 비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 16바이트 난수를 Base64url로 인코딩한 대소문자 구분 22자 문자열입니다. Redis에는 목적, 이메일, 코드를 합친 값의 SHA-256 digest를 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.
