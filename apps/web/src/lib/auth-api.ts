@@ -1,5 +1,6 @@
 import type { ApiError, AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
 import type { UserProfile } from '@hanbis/contracts/user';
+import type { HanbiLikePage } from '@hanbis/contracts/hanbi';
 import { browserApiUrl } from './browser-api';
 import { clearTokenPair, getTokenFamily, getTokenPair, isSameTokenFamily, readLatestTokenPair, replaceTokenPairIfCurrent } from './auth-session';
 
@@ -119,7 +120,7 @@ export function authenticatedRequest<T>(path: string, request: JsonRequest = {})
   return send<T>(path, getTokenPair(), request, true);
 }
 
-function authenticatedUserRequest<T>(suffix: '' | '/password', request: JsonRequest = {}) {
+function authenticatedUserRequest<T>(suffix: '' | '/password' | `/likes/hanbis?${string}` | `/likes/hanbis/${string}`, request: JsonRequest = {}) {
   const pair = request.expectedPair ?? getTokenPair();
   if (!pair) return Promise.reject(new ApiResponseError(401, '로그인이 필요합니다.'));
   const family = getTokenFamily(pair);
@@ -154,4 +155,11 @@ export const authApi = {
   updateNickname: (body: { nickname: string }, expectedPair?: AuthTokenPair) => authenticatedUserRequest<UserProfile>('', { method: 'PATCH', body, expectedPair }),
   changePassword: (body: { currentPassword: string; newPassword: string }, expectedPair?: AuthTokenPair) => authenticatedUserRequest<void>('/password', { method: 'POST', body, expectedPair }),
   withdraw: (body: { currentPassword: string }, expectedPair?: AuthTokenPair) => authenticatedUserRequest<void>('', { method: 'DELETE', body, expectedPair }),
+  hanbiLikes: ({ limit, cursor, signal, expectedPair }: { limit: number; cursor?: string | null; signal: AbortSignal; expectedPair: AuthTokenPair }) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set('cursor', cursor);
+    return authenticatedUserRequest<HanbiLikePage>(`/likes/hanbis?${query}`, { signal, expectedPair });
+  },
+  setHanbiLike: ({ hanbiId, isLiked, expectedPair }: { hanbiId: string; isLiked: boolean; expectedPair: AuthTokenPair }) =>
+    authenticatedUserRequest<void>(`/likes/hanbis/${encodeURIComponent(hanbiId)}`, { method: isLiked ? 'POST' : 'DELETE', expectedPair }),
 };

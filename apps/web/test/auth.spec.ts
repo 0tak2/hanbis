@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { testApiOrigin, testWebOrigin } from "./api-cors";
 import { AuthApiServer, testEmailCode, type TestTokenPair } from "./auth-api-server";
+import type { HanbiToday } from "@hanbis/contracts/hanbi";
 
 const authStorageKey = "hanbis.auth.v1";
 const defaultPassword = "HanbisPassword!123";
@@ -96,6 +97,44 @@ async function addPageSession(
 function userPath(userId: string, suffix = "") {
   return `/api/v1/users/${encodeURIComponent(userId)}${suffix}`;
 }
+
+function favoriteHanbis(count: number): HanbiToday[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = String(index + 100);
+    return { id, name: `매장 ${index + 1}`, address: null, latitude: null, longitude: null,
+      businessDays: null, businessHours: null, isClosed: index === 1,
+      menu: index === 0 ? { id, hanbiId: id, mealDate: "2026-12-12", items: ["오늘의 제육볶음"],
+        sourceUrl: "https://example.com/menu", publishedAt: null, photoUrls: [],
+        createdAt: "2026-12-12T00:00:00.000Z", updatedAt: "2026-12-12T00:00:00.000Z", ogImageUrl: null } : null };
+  });
+}
+
+test("내 계정 즐겨찾기는 자동으로 다음 페이지를 조회하고 별표로 해제할 수 있다", async ({ page }) => {
+  const { user } = await addPageSession(page, "favorites@example.com");
+  const hanbis = favoriteHanbis(23);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(user.id, hanbis.map(({ id }) => id));
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "즐겨찾는 한식뷔페" })).toBeVisible();
+  await expect(page.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(page.getByText("폐업한 매장")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "매장 23", exact: true })).toHaveCount(0);
+  const path = userPath(user.id, "/likes/hanbis");
+  const gate = api.holdNextResponse("GET", path, 503);
+  await page.getByRole("button", { name: "즐겨찾기 더 보기" }).scrollIntoViewIfNeeded();
+  await gate.entered;
+  gate.release();
+  await expect(page.getByText("다음 즐겨찾기를 불러오지 못했어요.")).toBeVisible();
+  await page.getByRole("button", { name: "다음 즐겨찾기 다시 시도" }).click();
+  await expect(page.getByRole("heading", { name: "매장 23", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(23);
+  await page.getByRole("button", { name: "매장 1 즐겨찾기 해제", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/account$/);
+  expect(api.requests.filter((record) => record.method === "DELETE" && record.path === `${path}/100`)).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
 
 test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 Bearer 요청에 쓴다", async ({
   page,
