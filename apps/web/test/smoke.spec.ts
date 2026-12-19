@@ -78,9 +78,10 @@ test('식단 이력 페이지 오류 재시도와 중복 커서·항목을 처�
   await expect(page.getByText('모아둔 식단을 모두 확인했어요.')).toBeVisible();
   expect(cursorRequests).toBe(2);
 
-  await page.getByRole('link', { name: '오늘의 한뷔' }).click();
-  await expect(page.getByRole('heading', { name: '오늘, 한뷔 어때요?' })).toBeVisible();
-  await page.getByRole('link', { name: /다른 한뷔/ }).click({ force: true });
+  await page.getByRole('link', { name: '오늘 식단' }).click();
+  await expect(page.getByRole('heading', { name: '오늘의 식단' })).toBeVisible();
+  await page.getByRole('link', { name: /다른 한뷔/ }).focus();
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/hanbis/${otherHanbiId}$`));
   await expect(page.getByText('다른 매장 메뉴').filter({ visible: true })).toHaveCount(1);
   await expect(page.getByText('제육볶음', { exact: true }).filter({ visible: true })).toHaveCount(0);
@@ -95,7 +96,7 @@ for (const width of [375, 1280]) {
     await page.route('https://cdn.example.com/**', (route) => route.fulfill({ contentType: 'image/png',
       body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1kAAAAASUVORK5CYII=', 'base64') }));
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '오늘, 한뷔 어때요?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '오늘의 식단' })).toBeVisible();
     await expect(page.getByText('제육볶음')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto(`/hanbis/${hanbi.id}`);
@@ -134,7 +135,7 @@ test('잘못된 ID와 날짜에 검색 제외된 찾을 수 없음 화면을 표
   for (const path of ['/hanbis/9223372036854775808', `/hanbis/${hanbi.id}/menus/2026-02-30`]) {
     await page.goto(path);
     // 스트리밍된 찾을 수 없음 화면은 하이드레이션 이후 확정된다.
-    await expect(page.getByRole('heading', { name: '한뷔를 찾을 수 없어요.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '매장을 찾을 수 없어요.' })).toBeVisible();
     await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
     await expect(page.locator(`meta[property="og:image"][content="${ogUrl}"]`)).toHaveCount(0);
   }
