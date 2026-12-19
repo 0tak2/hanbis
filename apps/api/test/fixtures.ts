@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 export const hanbiRow = {
-  id: 1n, name: '테스트 한뷔', address: null, latitude: null, longitude: null,
+  id: 1n, name: '테스트 매장', address: null, latitude: null, longitude: null,
   businessDaysKnown: false, businessDays: null, businessHours: null, isClosed: false,
   createdAt: new Date('2026-11-29T00:00:00Z'), updatedAt: new Date('2026-11-29T00:00:00Z'),
 };

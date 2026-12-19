@@ -38,7 +38,7 @@ describe('식단 서비스', () => {
     service = moduleRef.get(MenuService);
   });
 
-  it('부모 한뷔가 없으면 식단 저장을 거부한다', async () => {
+  it('부모 매장이 없으면 식단 저장을 거부한다', async () => {
     hanbis.findById.mockResolvedValue(undefined);
     await expect(service.put(1n, menuRow.mealDate, menuSchema.parse({ items: ['밥'], sourceUrl: menuRow.sourceUrl }))).rejects.toThrow();
     expect(menus.upsert).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 import { z } from 'zod';
 import type { Configuration } from '../config.js';
+import { authEmailTemplates, type AuthEmailTemplate } from './auth-email.templates.js';
 
 function normalizeSender(configured: string): string {
   const value = configured.trim();
@@ -31,25 +32,26 @@ export class AuthEmailService {
     this.from = normalizeSender(config.get('EMAIL_FROM', { infer: true }));
   }
 
-  async sendCode(email: string, code: string, purpose: 'signup'): Promise<void> {
+  async sendCode(email: string, code: string, template: AuthEmailTemplate): Promise<void> {
+    const { subject, text, html } = authEmailTemplates[template];
     try {
       const response = await this.resend.emails.send({
         from: this.from,
         to: email,
-        subject: 'hanbis 회원가입 인증',
-        text: `인증 코드: ${code}\n10분 안에 입력해 주세요. 영문 대소문자를 구분합니다.`,
-        html: `<p>인증 코드: <strong>${code}</strong></p><p>10분 안에 입력해 주세요. 영문 대소문자를 구분합니다.</p>`,
+        subject,
+        text: text.replaceAll('{{code}}', () => code),
+        html: html.replaceAll('{{code}}', () => code),
       }, {
-        idempotencyKey: createHash('sha256').update(`${purpose}:${email}:${code}`).digest('hex'),
+        idempotencyKey: createHash('sha256').update(`${template}:${email}:${code}`).digest('hex'),
       });
       if (!response.error) {
         return;
       }
     } catch {
-      this.logger.warn('인증 메일 발송 실패 (signup)');
+      this.logger.warn(`인증 메일 발송 실패 (${template})`);
       throw new Error('EMAIL_UNAVAILABLE');
     }
-    this.logger.warn('인증 메일 발송 실패 (signup)');
+    this.logger.warn(`인증 메일 발송 실패 (${template})`);
     throw new Error('EMAIL_UNAVAILABLE');
   }
 }

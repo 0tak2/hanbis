@@ -47,7 +47,7 @@ export class MenuService {
 
   async history(hanbiId: bigint, limit: number, before?: string): Promise<MenuPageDto> {
     if (!await this.hanbiRepository.findById(hanbiId)) {
-      throw new NotFoundException('한뷔를 찾을 수 없습니다.');
+      throw new NotFoundException('매장을 찾을 수 없습니다.');
     }
     const rows = await this.menuReadJoinRepository.history(hanbiId, limit + 1, before);
     const items = rows.slice(0, limit);
@@ -59,7 +59,7 @@ export class MenuService {
     return this.drizzleDbProvider.withTransaction(async () => {
       // 부모 행 잠금으로 식단 수정·폐업 처리·OG 게시의 동시 실행을 직렬화한다.
       if (!await this.hanbiRepository.findById(hanbiId, true)) {
-        throw new NotFoundException('한뷔를 찾을 수 없습니다.');
+        throw new NotFoundException('매장을 찾을 수 없습니다.');
       }
       const row = await this.dailyMenuRepository.upsert(hanbiId, date, input);
       await this.dailyMenuItemRepository.replace(row.id, input.items);
@@ -72,7 +72,7 @@ export class MenuService {
   async delete(hanbiId: bigint, date: string): Promise<void> {
     await this.drizzleDbProvider.withTransaction(async () => {
       if (!await this.hanbiRepository.findById(hanbiId, true)) {
-        throw new NotFoundException('한뷔를 찾을 수 없습니다.');
+        throw new NotFoundException('매장을 찾을 수 없습니다.');
       }
       const menu = await this.dailyMenuRepository.findByDate(hanbiId, date);
       if (!menu) {

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createClient } from 'redis';
 import type { Configuration } from '../config.js';
 
-export type AuthPurpose = 'signup';
+export type AuthPurpose = 'signup' | 'password-reset' | 'recovery';
 
 export interface ChallengeBinding {
   userId: string | null;
@@ -26,7 +26,7 @@ export function authSessionKey(sessionId: string): string {
   return `auth:session:${sessionId}`;
 }
 
-const verifyChallengeScript = `
+const challengeVerificationScript = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return -1 end
 local challenge = cjson.decode(raw)
@@ -37,11 +37,7 @@ if challenge.digest ~= ARGV[1] then
   return 0
 end
 redis.call('DEL', KEYS[1])
-local grant = cjson.decode(ARGV[2])
-grant.userId = challenge.userId
- grant.securityStamp = challenge.securityStamp
-redis.call('SET', KEYS[2], cjson.encode(grant), 'EX', ARGV[3], 'NX')
-return 1
+return raw
 `;
 
 const consumeGrantScript = `
@@ -86,14 +82,14 @@ export class AuthRedisStore implements OnModuleDestroy {
     this.client.on('error', () => undefined);
   }
 
-  async onModuleDestroy() {
+  onModuleDestroy() {
     if (this.client.isOpen) {
       this.client.destroy();
     }
   }
 
   async incrementLimit(key: string, ttlSeconds: number, limit: number): Promise<void> {
-    const count = Number(await this.eval(incrementLimitScript, [key], [String(ttlSeconds)]));
+    const count = Number(await this.eval(incrementLimitScript, key, [String(ttlSeconds)]));
     if (count > limit) {
       throw new Error('RATE_LIMIT');
     }
@@ -110,7 +106,7 @@ export class AuthRedisStore implements OnModuleDestroy {
     binding: ChallengeBinding;
     ttlSeconds: number;
   }): Promise<boolean> {
-    const result = await this.call(() => this.client.set(key, JSON.stringify({ digest, ...binding, attempts: 0 }), { EX: ttlSeconds, NX: true }));
+    const result = await this.call(() => this.client.set(key, JSON.stringify({ digest, ...binding, attempts: 0 }), { EX: ttlSeconds }));
     return result === 'OK';
   }
 
@@ -121,8 +117,16 @@ export class AuthRedisStore implements OnModuleDestroy {
     grant: VerificationGrant;
     ttlSeconds: number;
   }): Promise<'verified' | 'invalid' | 'expired' | 'locked'> {
-    const result = Number(await this.eval(verifyChallengeScript, [key, grantKey], [digest, JSON.stringify(grant), String(ttlSeconds)]));
-    if (result === 1) {
+    const result = await this.eval(challengeVerificationScript, key, [digest]);
+    if (typeof result === 'string') {
+      const { userId, securityStamp } = JSON.parse(result) as ChallengeBinding;
+      const stored = await this.call(() => this.client.set(grantKey, JSON.stringify({ ...grant, userId, securityStamp }), {
+        EX: ttlSeconds,
+        NX: true,
+      }));
+      if (stored !== 'OK') {
+        throw new Error('GRANT_EXISTS');
+      }
       return 'verified';
     }
     if (result === -1) {
@@ -135,7 +139,7 @@ export class AuthRedisStore implements OnModuleDestroy {
   }
 
   async consumeGrant(key: string, purpose: AuthPurpose): Promise<VerificationGrant | null> {
-    const raw = await this.eval(consumeGrantScript, [key], [purpose]);
+    const raw = await this.eval(consumeGrantScript, key, [purpose]);
     return typeof raw === 'string' ? JSON.parse(raw) as VerificationGrant : null;
   }
 
@@ -155,7 +159,7 @@ export class AuthRedisStore implements OnModuleDestroy {
   }
 
   async rotateSession(key: string, currentJti: string, nextJti: string): Promise<'rotated' | 'missing' | 'replayed'> {
-    const result = Number(await this.eval(rotateSessionScript, [key], [currentJti, nextJti]));
+    const result = Number(await this.eval(rotateSessionScript, key, [currentJti, nextJti]));
     return result === 1 ? 'rotated' : result === -1 ? 'replayed' : 'missing';
   }
 
@@ -163,8 +167,8 @@ export class AuthRedisStore implements OnModuleDestroy {
     await this.call(() => this.client.unlink(key));
   }
 
-  private async eval(script: string, keys: string[], args: string[]) {
-    return this.call(() => this.client.eval(script, { keys, arguments: args }));
+  private async eval(script: string, key: string, args: string[]) {
+    return this.call(() => this.client.eval(script, { keys: [key], arguments: args }));
   }
 
   private async call<T>(action: () => Promise<T>): Promise<T> {

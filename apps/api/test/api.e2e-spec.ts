@@ -3,7 +3,9 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redis';
 import { configurationSchema } from '../src/config.js';
+import { AuthEmailService } from '../src/auth/auth-email.service.js';
 import { MenuReadJoinRepository } from '../src/menus/menu-read.join-repository.js';
 import type { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
@@ -29,6 +31,7 @@ const input = { items: ['제육볶음', '김치찌개'], sourceUrl: 'https://exa
 
 describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
   let container: StartedPostgreSqlContainer;
+  let redisContainer: StartedRedisContainer;
   let read: MenuReadJoinRepository;
   let app: INestApplication;
   let pool: Pool;
@@ -46,15 +49,19 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     return { status: response.status, body: (response.status === 204 ? null : await response.json()) as T };
   }
   const menuPath = () => `/api/v1/admin/hanbis/${hanbi.id}/menus?date=${date}`;
+  const emailSender = { sendCode: vi.fn(async () => undefined) };
 
   beforeAll(async () => {
+    redisContainer = await new RedisContainer('redis:8.4-alpine').start();
     container = await new PostgreSqlContainer('postgres:17-alpine').withDatabase('hanbis_test').start();
     const value = container.getConnectionUri();
     pool = new Pool({ connectionString: value });
     await migrate(drizzle(pool), { migrationsFolder: resolve(import.meta.dirname, '../drizzle') });
     const testingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ConfigService)
-      .useValue(new ConfigService(configurationSchema.parse({ ...process.env, DATABASE_URL: value })))
+      .useValue(new ConfigService(configurationSchema.parse({ ...process.env, DATABASE_URL: value, REDIS_URL: redisContainer.getConnectionUrl() })))
+      .overrideProvider(AuthEmailService)
+      .useValue(emailSender)
       .compile();
     app = testingModule.createNestApplication({ logger: false });
     await app.listen(0, '127.0.0.1');
@@ -66,8 +73,9 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     storage = app.get(R2Storage);
   });
   beforeEach(async () => {
+    emailSender.sendCode.mockClear();
     await pool.query('TRUNCATE daily_menu_items, daily_menu_photos, menu_og_images, hanbi_business_days, daily_menus, hanbis RESTART IDENTITY');
-    hanbi = (await request<HanbiDto>('/api/v1/admin/hanbis', 'POST', { name: '테스트 한뷔' })).body;
+    hanbi = (await request<HanbiDto>('/api/v1/admin/hanbis', 'POST', { name: '테스트 매장' })).body;
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -76,6 +84,7 @@ describe('관리자 API·트랜잭션·OG HTTP e2e', () => {
     await app?.close();
     await pool?.end();
     await container?.stop();
+    await redisContainer?.stop();
   });
 
   it('모든 관계 ID는 bigint이며 DB 외래 키와 배열 컬럼이 없다', async () => {

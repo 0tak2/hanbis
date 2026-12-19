@@ -34,7 +34,7 @@ export class HanbiService {
   async get(id: bigint): Promise<HanbiDto> {
     const row = await this.hanbiReadJoinRepository.findById(id);
     if (!row) {
-      throw new NotFoundException('한뷔를 찾을 수 없습니다.');
+      throw new NotFoundException('매장을 찾을 수 없습니다.');
     }
     return serializeHanbi(row);
   }
@@ -53,7 +53,7 @@ export class HanbiService {
       const locked = await this.hanbiRepository.findById(id, true);
       const current = locked && await this.hanbiReadJoinRepository.findById(id);
       if (!current) {
-        throw new NotFoundException('한뷔를 찾을 수 없습니다.');
+        throw new NotFoundException('매장을 찾을 수 없습니다.');
       }
       validate(coordinatesSchema, { name: current.name, address: current.address, latitude: current.latitude,
         longitude: current.longitude, businessDays: current.businessDays, businessHours: current.businessHours,

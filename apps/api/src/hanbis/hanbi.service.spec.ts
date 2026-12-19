@@ -10,7 +10,7 @@ import { MenuOgImageRepository } from '../og/menu-og-image.repository.js';
 import { hanbiSchema } from './hanbi.dto.js';
 import { hanbiRow, transactionMock } from '../../test/fixtures.js';
 
-describe('한뷔 서비스', () => {
+describe('매장 서비스', () => {
   const database = transactionMock();
   const hanbis = { findById: vi.fn<(...args: unknown[]) => Promise<unknown>>(), create: vi.fn<(...args: unknown[]) => Promise<unknown>>(), update: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
   const read = { findById: vi.fn<(...args: unknown[]) => Promise<unknown>>(), list: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
@@ -33,15 +33,15 @@ describe('한뷔 서비스', () => {
     service = moduleRef.get(HanbiService);
   });
 
-  it('존재하지 않는 한뷔 조회와 수정을 거부한다', async () => {
+  it('존재하지 않는 매장 조회와 수정을 거부한다', async () => {
     read.findById.mockResolvedValue(undefined);
-    await expect(service.get(1n)).rejects.toThrow('한뷔를 찾을 수 없습니다');
-    await expect(service.update(1n, { name: '변경' })).rejects.toThrow('한뷔를 찾을 수 없습니다');
+    await expect(service.get(1n)).rejects.toThrow('매장을 찾을 수 없습니다');
+    await expect(service.update(1n, { name: '변경' })).rejects.toThrow('매장을 찾을 수 없습니다');
     expect(hanbis.update).not.toHaveBeenCalled();
   });
 
-  it('한뷔와 영업일을 한 트랜잭션에서 생성한다', async () => {
-    expect((await service.create(hanbiSchema.parse({ name: '한뷔', businessDays: [1, 3] }))).id).toBe('1');
+  it('매장과 영업일을 한 트랜잭션에서 생성한다', async () => {
+    expect((await service.create(hanbiSchema.parse({ name: '테스트 매장', businessDays: [1, 3] }))).id).toBe('1');
     expect(database.withTransaction).toHaveBeenCalledTimes(1);
     expect(days.replace).toHaveBeenCalledWith(1n, [1, 3]);
   });
@@ -54,7 +54,7 @@ describe('한뷔 서비스', () => {
   it('이름이 바뀔 때만 관련 OG 캐시를 무효화한다', async () => {
     await service.update(1n, { name: hanbiRow.name });
     expect(images.deleteForMenus).not.toHaveBeenCalled();
-    await service.update(1n, { name: '새 한뷔', businessDays: [] });
+    await service.update(1n, { name: '새 매장', businessDays: [] });
     expect(hanbis.findById).toHaveBeenCalledWith(1n, true);
     expect(images.deleteForMenus).toHaveBeenCalledWith([2n]);
     expect(days.replace).toHaveBeenCalledWith(1n, []);
