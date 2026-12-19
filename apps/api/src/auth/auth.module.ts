@@ -4,6 +4,7 @@ import { PrivateNoStoreMiddleware } from '../common/private-no-store.middleware.
 import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 import { AccessTokenGuard } from './access-token.guard.js';
 import { AuthController } from './auth.controller.js';
+import { AuthEmailService } from './auth-email.service.js';
 import { AuthPasswordService } from './auth-password.service.js';
 import { AuthRedisStore } from './auth-redis.store.js';
 import { AuthService } from './auth.service.js';
@@ -12,7 +13,7 @@ import { UserOriginGuard } from './user-origin.guard.js';
 
 @Module({
   imports: [DatabaseModule, UsersPersistenceModule],
-  providers: [AccessTokenGuard, AuthPasswordService, AuthRedisStore, AuthService, AuthTokenService, UserOriginGuard],
+  providers: [AccessTokenGuard, AuthEmailService, AuthPasswordService, AuthRedisStore, AuthService, AuthTokenService, UserOriginGuard],
   controllers: [AuthController],
   exports: [AccessTokenGuard, AuthPasswordService, AuthRedisStore, AuthTokenService],
 })

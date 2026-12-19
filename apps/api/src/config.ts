@@ -8,6 +8,8 @@ export const configurationSchema = z.object({
   AUTH_REFRESH_TOKEN_SECRET: z.string().min(32),
   AUTH_ISSUER: z.string().min(1),
   AUTH_AUDIENCE: z.string().min(1),
+  RESEND_API_KEY: z.string().min(1),
+  EMAIL_FROM: z.string().min(1),
   SITE_URL: z.url(),
   PORT: z.coerce.number().int().positive().default(4000),
   ADMIN_API_KEY: z.string().min(32),

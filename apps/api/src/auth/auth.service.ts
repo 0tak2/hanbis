@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
-import { ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import type { UserRow } from '../database/schema.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { serializeUser } from '../common/user-profile.js';
-import { AuthRedisStore, authSessionKey } from './auth-redis.store.js';
+import { AuthRedisStore, authSessionKey, type VerificationGrant } from './auth-redis.store.js';
+import { AuthEmailService } from './auth-email.service.js';
 import { AuthPasswordService } from './auth-password.service.js';
 import { AuthTokenService } from './auth-token.service.js';
 
@@ -16,36 +17,103 @@ export class AuthService {
     private readonly usersRepository: UsersRepository,
     private readonly authPasswordService: AuthPasswordService,
     private readonly authRedisStore: AuthRedisStore,
+    private readonly authEmailService: AuthEmailService,
     private readonly authTokenService: AuthTokenService,
   ) {
   }
 
-  async signup(input: { email: string; nickname: string; password: string }, ipAddress: string): Promise<AuthResult> {
-    const email = this.normalizeEmail(input.email);
+  async requestSignupCode(emailInput: string, ipAddress: string) {
+    const email = this.normalizeEmail(emailInput);
     await this.applyRateLimit({
-      name: 'signup',
+      name: 'request:signup',
       email,
       ip: ipAddress,
-      emailLimit: 5,
-      emailTtlSeconds: 900,
+      emailLimit: 3,
+      emailTtlSeconds: 3600,
       ipLimit: 20,
       ipTtlSeconds: 900,
     });
+    try {
+      const cooldownSet = await this.authRedisStore.claimCooldown(`auth:cooldown:signup:${this.hashKey(email)}`, 60);
+      if (!cooldownSet) {
+        throw new HttpException('요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    const user = await this.usersRepository.findByEmail(email);
+    const shouldSend = !user;
+    if (shouldSend) {
+      const code = randomBytes(16).toString('base64url');
+      const emailHash = this.hashKey(email);
+      try {
+        const stored = await this.authRedisStore.createChallenge({
+          key: `auth:challenge:signup:${emailHash}`,
+          digest: this.challengeDigest(email, code),
+          binding: { userId: null, securityStamp: null },
+          ttlSeconds: 600,
+        });
+        if (stored) {
+          await this.authEmailService.sendCode(email, code, 'signup').catch(() => undefined);
+        }
+      } catch {
+        throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+      }
+    }
+    return { message: '메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.' };
+  }
+
+  async verifySignupCode(emailInput: string, code: string, ipAddress: string) {
+    const email = this.normalizeEmail(emailInput);
+    await this.applyRateLimit({
+      name: 'verify:signup',
+      email,
+      ip: ipAddress,
+      emailLimit: 10,
+      emailTtlSeconds: 900,
+      ipLimit: 30,
+      ipTtlSeconds: 900,
+    });
+    const token = randomBytes(32).toString('base64url');
+    const grant: VerificationGrant = { purpose: 'signup', email, userId: null, securityStamp: null };
+    let result;
+    try {
+      result = await this.authRedisStore.verifyChallenge({
+        key: `auth:challenge:signup:${this.hashKey(email)}`,
+        grantKey: `auth:grant:${this.hashKey(token)}`,
+        digest: this.challengeDigest(email, code),
+        grant,
+        ttlSeconds: 300,
+      });
+    } catch {
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    if (result !== 'verified') {
+      throw new BadRequestException('인증 코드가 올바르지 않거나 만료되었습니다.');
+    }
+    return { verificationToken: token };
+  }
+
+  async completeSignup(input: { verificationToken: string; nickname: string; password: string }): Promise<AuthResult> {
+    const grant = await this.consumeSignupGrant(input.verificationToken);
+    if (grant.userId !== null || grant.securityStamp !== null) {
+      throw new BadRequestException('이메일 인증을 다시 해 주세요.');
+    }
     const passwordHash = await this.authPasswordService.hash(input.password);
+    const nickname = input.nickname.normalize('NFC').trim();
     let user: UserRow;
     try {
       user = await this.drizzleDbProvider.withTransaction(async () => {
-        if (await this.usersRepository.findByEmail(email, true)) {
+        if (await this.usersRepository.findByEmail(grant.email, true)) {
           throw new ConflictException('해당 이메일로 가입할 수 없습니다.');
         }
-        return this.usersRepository.create({
-          email,
-          nickname: input.nickname.normalize('NFC').trim(),
-          passwordHash,
-        });
+        return this.usersRepository.create({ email: grant.email, nickname, passwordHash, emailVerifiedAt: new Date() });
       });
     } catch (error) {
-      if (error instanceof ConflictException) {
+      if (error instanceof ConflictException || error instanceof BadRequestException) {
         throw error;
       }
       if (this.isUniqueViolation(error)) {
@@ -54,6 +122,23 @@ export class AuthService {
       throw error;
     }
     return this.createAuthResult(user);
+  }
+
+  private async consumeSignupGrant(token: string): Promise<VerificationGrant> {
+    let grant;
+    try {
+      grant = await this.authRedisStore.consumeGrant(`auth:grant:${this.hashKey(token)}`, 'signup');
+    } catch {
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    if (!grant) {
+      throw new BadRequestException('이메일 인증을 다시 해 주세요.');
+    }
+    return grant;
+  }
+
+  private challengeDigest(email: string, code: string): string {
+    return this.hashKey(`signup:${email}:${code}`);
   }
 
   async login(emailInput: string, password: string, ipAddress: string): Promise<AuthResult> {
@@ -68,16 +153,16 @@ export class AuthService {
       ipTtlSeconds: 900,
     });
     const user = await this.usersRepository.findByEmail(email);
-    const valid = user && !user.withdrawnAt
+    const valid = user && !user.withdrawnAt && user.emailVerifiedAt
       ? await this.authPasswordService.verify(user.passwordHash, password)
       : false;
-    if (!user || user.withdrawnAt || !valid) {
+    if (!user || user.withdrawnAt || !user.emailVerifiedAt || !valid) {
       throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
     }
     const newPasswordHash = this.authPasswordService.needsRehash(user.passwordHash) ? await this.authPasswordService.hash(password) : null;
     const current = await this.drizzleDbProvider.withTransaction(async () => {
       const locked = await this.usersRepository.findById(user.id, true);
-      if (!locked || locked.withdrawnAt
+      if (!locked || locked.withdrawnAt || !locked.emailVerifiedAt
         || locked.securityStamp !== user.securityStamp || locked.passwordHash !== user.passwordHash) {
         throw new UnauthorizedException('이메일 또는 비밀번호를 확인해 주세요.');
       }
@@ -99,7 +184,7 @@ export class AuthService {
     try {
       claims = await this.authTokenService.verifyRefresh(refreshToken);
     } catch {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     const sessionKey = authSessionKey(claims.sessionId);
     let user: UserRow | undefined;
@@ -108,21 +193,21 @@ export class AuthService {
       user = await this.usersRepository.findById(BigInt(claims.userId));
       session = await this.authRedisStore.getSession(sessionKey);
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
-    if (!user || user.withdrawnAt || user.securityStamp !== claims.securityStamp
+    if (!user || user.withdrawnAt || !user.emailVerifiedAt || user.securityStamp !== claims.securityStamp
       || !session || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp || session.expiresAt !== claims.expiresAt) {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     const nextJti = this.authTokenService.newTokenId();
     let rotation;
     try {
       rotation = await this.authRedisStore.rotateSession(sessionKey, claims.jti, nextJti);
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (rotation !== 'rotated') {
-      throw new UnauthorizedException('인증 갱신이 필요합니다.');
+      throw new UnauthorizedException('로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.');
     }
     try {
       return await this.createTokenPair({
@@ -133,7 +218,7 @@ export class AuthService {
       });
     } catch {
       await this.authRedisStore.deleteSession(sessionKey).catch(() => undefined);
-      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+      throw new ServiceUnavailableException('로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -141,7 +226,7 @@ export class AuthService {
     try {
       await this.authRedisStore.deleteSession(authSessionKey(sessionId));
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -164,7 +249,7 @@ export class AuthService {
       return { user: serializeUser(user), tokens };
     } catch {
       await this.authRedisStore.deleteSession(authSessionKey(sessionId)).catch(() => undefined);
-      throw new ServiceUnavailableException('인증 토큰을 발급할 수 없습니다.');
+      throw new ServiceUnavailableException('로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -215,7 +300,7 @@ export class AuthService {
       if (error instanceof Error && error.message === 'RATE_LIMIT') {
         throw new HttpException('요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.', HttpStatus.TOO_MANY_REQUESTS);
       }
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 

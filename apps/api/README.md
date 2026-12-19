@@ -24,7 +24,8 @@ pnpm --filter @hanbis/api start:prod
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/auth` | 관리자 인증 가드와 인증 모듈 |
+| `src/auth` | 사용자 이메일 인증, 토큰·세션과 관리자 인증 |
+| `src/users` | 사용자 프로필, 저장소와 계정 관리 |
 | `src/database` | Drizzle 스키마·연결·ALS 트랜잭션 |
 | `src/hanbis` | 매장 조회·등록·수정 |
 | `src/menus` | 날짜별 식단 조회·등록·삭제 |
@@ -53,16 +54,26 @@ pnpm --filter @hanbis/api test:e2e
 
 | 경로 | 기능 |
 | --- | --- |
-| `POST /api/v1/auth/signup` | 이메일·비밀번호 기본 가입 |
+| `POST /api/v1/auth/signup/send-email-verification` | 가입 인증 코드 요청 |
+| `POST /api/v1/auth/signup/verify-email-code` | 코드 검증 및 5분 가입 검증 토큰 발급 |
+| `POST /api/v1/auth/signup/complete` | 검증 토큰, 닉네임, 비밀번호로 가입 완료 |
 | `POST /api/v1/auth/login` | 이메일·비밀번호 로그인 |
 | `POST /api/v1/auth/refresh` | refresh token 회전 |
 | `POST /api/v1/auth/logout` | 현재 세션 종료, Bearer access token 필요 |
 | `GET /api/v1/users/:id` | 경로 사용자 ID가 인증된 사용자와 일치할 때 프로필 조회 |
 
-애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며, 로그인 사용자가 경로의 ID와 다르면 프로필 조회를 거부합니다.
+애플리케이션 API 경로는 모두 `/api/v1`로 시작합니다. 운영 상태 확인용 `/health`만 이 접두사에서 제외합니다. 사용자 ID는 양의 PostgreSQL `bigint`이며 로그인 사용자가 경로의 ID와 다르면 조회를 거부합니다.
 
-기본 가입과 기존 계정의 로그인, 토큰 갱신 및 보호 API 접근은 `NODE_ENV`와 관계없이 동일하게 처리합니다.
+가입 코드 요청은 계정 존재 여부와 관계없이 같은 응답을 돌려줍니다. 새 이메일 소유권 확인이 끝난 경우에만 계정을 만들며, 이미 등록된 계정은 가입으로 덮어쓰지 않습니다. 이메일 소유권 확인 시각이 없는 계정은 환경에 관계없이 로그인·토큰 갱신·보호 API 접근이 거부됩니다. 새 전방 마이그레이션은 기존 계정의 확인 시각을 `NULL`로 둡니다. 개발 DB에서 기존 계정 하나를 확인 처리할 때는 아래 쿼리를 대상 사용자 ID에 한해 직접 실행합니다.
 
-토큰에는 발급 당시 계정 상태를 나타내는 보안 스탬프를 서명하며, 요청 때 DB·세션 값과 비교해 상태 변경 후 기존 토큰을 거부합니다.
+```sql
+UPDATE users
+SET email_verified_at = now()
+WHERE id = 123
+  AND email_verified_at IS NULL
+  AND withdrawn_at IS NULL;
+```
 
-비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 로그아웃과 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.
+`securityStamp`는 기존 인증을 무효화하기 위한 사용자별 정수 버전 카운터이며 0에서 시작합니다. 발급한 JWT의 서명된 `stamp` 클레임과 Redis 세션에 값을 복사하고, 보호 API 접근과 토큰 갱신 시 DB의 현재 값과 비교하고 값이 다르면 요청을 거부합니다. JWT 서명 키는 이 카운터와 별개입니다. 가입 이메일 확인은 아직 사용자 ID와 스탬프가 없는 상태로 진행합니다.
+
+비밀번호는 NFC 정규화 후 Argon2id PHC 형식으로 저장합니다. access·refresh JWT는 서로 다른 서명 키를 사용하며 refresh token은 Redis 세션에서 한 번만 회전할 수 있습니다. 인증 이메일은 Resend를 사용하고 코드는 16바이트 난수를 Base64url로 인코딩한 대소문자 구분 22자 문자열입니다. Redis에는 목적, 이메일, 코드를 합친 값의 SHA-256 digest를 보관합니다. 인증·사용자 응답에는 `Cache-Control: private, no-store`를 적용합니다.

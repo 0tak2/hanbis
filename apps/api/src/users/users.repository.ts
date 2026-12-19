@@ -7,6 +7,7 @@ export interface CreateUserInput {
   email: string;
   nickname: string;
   passwordHash: string;
+  emailVerifiedAt: Date | null;
 }
 
 export interface RehashPasswordInput {

@@ -114,6 +114,8 @@ docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
 
 복원한 DB와 호환되는 `IMAGE_TAG`를 지정한 뒤 `ops/deploy.sh .env.prod`로 기동합니다. 애플리케이션 이미지만 이전 SHA로 되돌려도 DB 스키마는 자동으로 복구되지 않습니다. 호환되지 않는 마이그레이션이 있다면 해당 버전의 DB 백업을 복원해야 합니다. `down --volumes`는 운영에서 사용하지 마세요.
 
+인증 설정에는 `AUTH_ACCESS_TOKEN_SECRET`, `AUTH_REFRESH_TOKEN_SECRET`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`이 필요합니다. JWT 서명 키는 각각 32자 이상으로 별도 생성하고 서로 다른 값을 사용합니다. Resend 계정에서 발신 도메인을 검증한 후 발급한 키와 `EMAIL_FROM` 발신 주소를 설정합니다. `SITE_URL`은 `SITE_HOST`와 같은 HTTPS origin이어야 합니다. 이메일 인증과 직접 가입 차단은 사용자 인증 API 설정을 따릅니다.
+
 ## 공식 문서
 
 - [OCI Bastion 세션 유형](https://docs.oracle.com/en-us/iaas/Content/Bastion/Concepts/bastionoverview.htm)
@@ -121,5 +123,3 @@ docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
 - [Cloudflare IP 목록](https://www.cloudflare.com/ips/)
 - [Docker 게시 포트와 방화벽](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [GHCR 비공개 패키지](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
-
-인증 설정에는 `AUTH_ACCESS_TOKEN_SECRET`, `AUTH_REFRESH_TOKEN_SECRET`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `SITE_URL`이 필요합니다. access·refresh 키는 각각 32자 이상으로 별도 생성하고 서로 다른 값을 사용합니다. `SITE_URL`은 `SITE_HOST`와 같은 HTTPS origin이어야 합니다. 운영에서는 이메일 미인증 계정의 직접 가입·로그인·보호 API 접근을 허용하지 않습니다.

@@ -19,13 +19,13 @@ export class AccessTokenGuard implements CanActivate {
     const authorization = request.headers.authorization;
     const match = typeof authorization === 'string' ? /^Bearer ([^\s]+)$/.exec(authorization) : null;
     if (!match) {
-      throw new UnauthorizedException('인증이 필요합니다.');
+      throw new UnauthorizedException('로그인이 필요합니다.');
     }
     let claims;
     try {
       claims = await this.authTokenService.verifyAccess(match[1]);
     } catch {
-      throw new UnauthorizedException('인증이 필요합니다.');
+      throw new UnauthorizedException('로그인이 필요합니다.');
     }
     let session;
     let user;
@@ -33,12 +33,12 @@ export class AccessTokenGuard implements CanActivate {
       session = await this.authRedisStore.getSession(authSessionKey(claims.sessionId));
       user = await this.usersRepository.findById(BigInt(claims.userId));
     } catch {
-      throw new ServiceUnavailableException('인증 서비스를 사용할 수 없습니다.');
+      throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
-    if (!session || !user || user.withdrawnAt
+    if (!session || !user || user.withdrawnAt || !user.emailVerifiedAt
       || session.userId !== claims.userId || session.securityStamp !== claims.securityStamp
       || user.securityStamp !== claims.securityStamp) {
-      throw new UnauthorizedException('인증이 필요합니다.');
+      throw new UnauthorizedException('로그인이 필요합니다.');
     }
     request.auth = { userId: claims.userId, securityStamp: claims.securityStamp, sessionId: claims.sessionId };
     return true;
