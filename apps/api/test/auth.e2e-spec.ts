@@ -26,6 +26,8 @@ import { decodeJwt, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
 import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
 import { UsersService } from '../src/users/users.service.js';
+import { koreaDate } from '../src/time.js';
+import type { HanbiLikePage } from '@hanbis/contracts/hanbi';
 
 type EmailPurpose = 'signup' | 'password-reset' | 'recovery';
 type SentCode = { email: string; code: string; purpose: EmailPurpose };
@@ -249,6 +251,32 @@ describe('사용자 인증 HTTP e2e', () => {
     expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(1);
     expect((await request('/api/v1/admin/users/purge', 'POST', { withdrawnBefore: '2099-01-01T00:00:00.000Z' }, { admin: true })).status).toBe(200);
     expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(0);
+  });
+
+  it('즐겨찾기 목록은 본인 매장만 최근 등록순으로 오늘 식단과 함께 조회한다', async () => {
+    const owner = await signup('likes-page@example.com');
+    const other = await signup('likes-page-other@example.com');
+    const { rows: [first, second, third] } = await pool.query("INSERT INTO hanbis(name, is_closed) VALUES ('첫 매장', false), ('둘째 매장', true), ('셋째 매장', false) RETURNING id");
+    const date = koreaDate();
+    await pool.query("INSERT INTO daily_menus(hanbi_id, meal_date, source_url) VALUES ($1, $2, 'https://example.com/today'), ($3, $2::date - 1, 'https://example.com/yesterday')",
+      [first.id, date, second.id]);
+    const path = `/api/v1/users/${owner.body.user.id}/likes/hanbis`;
+    const token = owner.body.tokens.accessToken;
+    for (const hanbi of [first, second]) {
+      expect((await request(`${path}/${hanbi.id}`, 'POST', undefined, { token })).status).toBe(204);
+    }
+    expect((await request(`/api/v1/users/${other.body.user.id}/likes/hanbis/${third.id}`, 'POST', undefined, { token: other.body.tokens.accessToken })).status).toBe(204);
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, 'GET', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(`${path}?cursor=invalid`, 'GET', undefined, { token })).status).toBe(400);
+    expect((await request(`${path}?limit=51`, 'GET', undefined, { token })).status).toBe(400);
+    const page = await request<HanbiLikePage>(`${path}?limit=1`, 'GET', undefined, { token });
+    expect(page.body.items).toMatchObject([{ id: second.id, isClosed: true, menu: null }]);
+    expect(page.body.nextCursor).toBeTruthy();
+    expect(page.cacheControl).toContain('no-store');
+    const next = await request<HanbiLikePage>(`${path}?limit=1&cursor=${page.body.nextCursor}`, 'GET', undefined, { token });
+    expect(next.body.items).toMatchObject([{ id: first.id, menu: { mealDate: date } }]);
+    expect(next.body.nextCursor).toBeNull();
   });
 
   it('메일 주소를 정규화하고 salted PHC 해시와 JWT 쌍을 발급한다', async () => {

@@ -23,3 +23,8 @@ export interface TodayResponse {
   date: string;
   hanbis: HanbiToday[];
 }
+
+export interface HanbiLikePage {
+  items: HanbiToday[];
+  nextCursor: string | null;
+}

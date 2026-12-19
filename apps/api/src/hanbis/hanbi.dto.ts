@@ -22,8 +22,9 @@ export const hanbiSchema = z.object({
 export const patchHanbiSchema = z.object(fields).partial().strict().refine((value) => Object.keys(value).length > 0);
 export const coordinatesSchema = hanbiSchema.refine((value) => (value.latitude === null) === (value.longitude === null));
 export const hanbiResponseSchema = hanbiSchema.extend({ id: idSchema });
+export const hanbiTodaySchema = hanbiResponseSchema.extend({ menu: dailyMenuSchema.nullable() });
 export const todayResponseSchema = z.object({ date: dateSchema,
-  hanbis: z.array(hanbiResponseSchema.extend({ menu: dailyMenuSchema.nullable() })) });
+  hanbis: z.array(hanbiTodaySchema) });
 
 export interface CreateHanbiDto extends HanbiInput, z.infer<typeof hanbiSchema> {}
 export interface PatchHanbiDto extends Partial<HanbiInput>, z.infer<typeof patchHanbiSchema> {}
