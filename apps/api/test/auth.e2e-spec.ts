@@ -589,132 +589,14 @@ describe('사용자 인증 HTTP e2e', () => {
     expect(after.status).toBe(401);
   });
 
-  it('Redis 사용자 상태 정리는 지정 securityStamp 이하만 지우고 같은 이메일의 새 소유 상태를 보존한다', async () => {
-    const first = await signup('shared-email@example.com');
-    const second = await signup('second-owner@example.com');
-    const store = app.get(AuthRedisStore);
-    const firstId = first.body.user.id;
-    const secondId = second.body.user.id;
-    const expiry = Date.now() + 60_000;
-    const reboundChallenge = 'auth:challenge:password-reset:shared-email-hash';
-    const reboundGrantChallenge =
-      'auth:challenge:password-reset:rejoined-owner-grant';
-    const oldGrant = 'auth:grant:old-owner';
-    const newerChallenge = 'auth:challenge:password-reset:newer-owner-stamp';
-    const newerGrantChallenge =
-      'auth:challenge:password-reset:newer-owner-grant';
-    const newerGrant = 'auth:grant:newer-owner-stamp';
-    const reboundGrant = 'auth:grant:rejoined-owner';
-
-    await store.createSession('auth:session:first-v0', {
-      userId: firstId,
-      securityStamp: 0,
-      refreshJti: 'refresh-v0',
-      expiresAt: expiry,
-    });
-    await store.createChallenge({
-      key: reboundChallenge,
-      digest: 'digest-old',
-      binding: { userId: firstId, securityStamp: 0 },
-      ttlSeconds: 600,
-    });
-    expect(
-      await store.verifyChallenge({
-        key: reboundChallenge,
-        grantKey: oldGrant,
-        digest: 'digest-old',
-        grant: {
-          purpose: 'password-reset',
-          email: 'shared-email@example.com',
-          userId: firstId,
-          securityStamp: 0,
-        },
-        ttlSeconds: 300,
-      }),
-    ).toBe('verified');
-
-    await store.createSession('auth:session:first-v1', {
-      userId: firstId,
-      securityStamp: 1,
-      refreshJti: 'refresh-v1',
-      expiresAt: expiry,
-    });
-    await store.createChallenge({
-      key: newerChallenge,
-      digest: 'digest-v1',
-      binding: { userId: firstId, securityStamp: 1 },
-      ttlSeconds: 600,
-    });
-    await store.createChallenge({
-      key: newerGrantChallenge,
-      digest: 'digest-v1-grant',
-      binding: { userId: firstId, securityStamp: 1 },
-      ttlSeconds: 600,
-    });
-    expect(
-      await store.verifyChallenge({
-        key: newerGrantChallenge,
-        grantKey: newerGrant,
-        digest: 'digest-v1-grant',
-        grant: {
-          purpose: 'password-reset',
-          email: 'shared-email@example.com',
-          userId: firstId,
-          securityStamp: 1,
-        },
-        ttlSeconds: 300,
-      }),
-    ).toBe('verified');
-
-    await store.createChallenge({
-      key: reboundChallenge,
-      digest: 'digest-rejoined',
-      binding: { userId: secondId, securityStamp: 0 },
-      ttlSeconds: 600,
-    });
-    await store.createChallenge({
-      key: reboundGrantChallenge,
-      digest: 'digest-rejoined-grant',
-      binding: { userId: secondId, securityStamp: 0 },
-      ttlSeconds: 600,
-    });
-    expect(
-      await store.verifyChallenge({
-        key: reboundGrantChallenge,
-        grantKey: reboundGrant,
-        digest: 'digest-rejoined-grant',
-        grant: {
-          purpose: 'password-reset',
-          email: 'shared-email@example.com',
-          userId: secondId,
-          securityStamp: 0,
-        },
-        ttlSeconds: 300,
-      }),
-    ).toBe('verified');
-
-    await store.invalidateUserState(firstId, 0);
-
-    expect(await store.getSession('auth:session:first-v0')).toBeNull();
-    expect(await store.getSession('auth:session:first-v1')).toMatchObject({
-      userId: firstId,
-      securityStamp: 1,
-    });
-    expect(await store.consumeGrant(oldGrant, 'password-reset')).toBeNull();
-    expect(
-      await store.consumeGrant(newerGrant, 'password-reset'),
-    ).toMatchObject({
-      userId: firstId,
-      securityStamp: 1,
-    });
-    expect(
-      await store.consumeGrant(reboundGrant, 'password-reset'),
-    ).toMatchObject({
-      userId: secondId,
-      securityStamp: 0,
-    });
-    expect(await redisClient.get(reboundChallenge)).not.toBeNull();
-    expect(await redisClient.get(newerChallenge)).not.toBeNull();
+  it('동일한 인증 코드는 동시 검증에서도 하나의 검증 토큰만 발급한다', async () => {
+    const email = 'concurrent-verification@example.com';
+    const { code } = await sendCode('signup', email);
+    expect(code).toBeDefined();
+    const results = await Promise.all(
+      [1, 2].map(() => request('/api/v1/auth/signup/verify-email-code', 'POST', { email, code })),
+    );
+    expect(results.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 400]);
   });
 
   it('메일 전송 장애에도 회원가입 요청의 일반 응답을 유지한다', async () => {
@@ -788,6 +670,11 @@ describe('사용자 인증 HTTP e2e', () => {
       { token },
     );
     expect(updated.status).toBe(204);
+    const sessionId = decodeJwt(token).sid as string;
+    expect(await redisClient.get(authSessionKey(sessionId))).not.toBeNull();
+    expect((await request('/api/v1/auth/refresh', 'POST', {
+      refreshToken: loggedIn.body.tokens.refreshToken,
+    })).status).toBe(401);
     expect(
       (await request(`/api/v1/users/${loggedIn.body.user.id}`, 'GET', undefined, { token })).status,
     ).toBe(401);
@@ -904,6 +791,8 @@ describe('사용자 인증 HTTP e2e', () => {
       { token: loggedIn.body.tokens.accessToken },
     );
     expect(changed.status).toBe(204);
+    const grantKey = 'auth:grant:' + createHash('sha256').update(verified.body.verificationToken).digest('hex');
+    expect(await redisClient.get(grantKey)).not.toBeNull();
     expect(
       (
         await request('/api/v1/auth/password-reset/complete', 'POST', {

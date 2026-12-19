@@ -64,7 +64,7 @@ API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 
 가입과 비밀번호 재설정에는 15~128자의 NFC 정규화 비밀번호가 필요하고, 닉네임은 공백을 정리한 NFC 1~30자입니다. API가 발급하는 access token은 5분, refresh token은 최대 7일 유효합니다. 로그인·가입 응답은 `{ user, tokens: { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt } }` JSON입니다. API는 인증 쿠키를 설정하지 않으며 웹 클라이언트는 두 토큰을 `localStorage`에 보관하고 access token은 `Authorization: Bearer`로, refresh token은 `/api/v1/auth/refresh` JSON 본문으로 보냅니다.
 
-사용자 변경 요청에는 API 환경의 `SITE_URL`과 정확히 같은 웹 `Origin`이 필요하고, 본문이 있는 요청은 JSON을 사용합니다. 운영 배포 설정에서는 `SITE_URL`을 `https://SITE_HOST`로 맞춥니다. `securityStamp`는 기존 인증을 무효화하기 위한 사용자별 정수 버전 카운터이며 0에서 시작합니다. 비밀번호 변경·재설정, 탈퇴, 복구 시 1 증가하여 이전 값의 토큰과 Redis 세션·검증 상태를 무효화합니다. 닉네임 수정과 해시 재계산은 값을 올리지 않습니다. PostgreSQL이 정상이어도 Redis 장애가 있으면 인증 작업은 503을 반환할 수 있습니다.
+사용자 변경 요청에는 API 환경의 `SITE_URL`과 정확히 같은 웹 `Origin`이 필요하고, 본문이 있는 요청은 JSON을 사용합니다. 운영 배포 설정에서는 `SITE_URL`을 `https://SITE_HOST`로 맞춥니다. `securityStamp`는 기존 인증을 무효화하기 위한 사용자별 정수 버전 카운터이며 0에서 시작합니다. 비밀번호 변경·재설정, 탈퇴, 복구 시 1 증가하여 DB 값과 일치하지 않는 토큰·Redis 세션·검증 상태의 사용을 거부합니다. Redis 상태는 각 TTL에 따라 만료됩니다. 닉네임 수정과 해시 재계산은 값을 올리지 않습니다. PostgreSQL이 정상이어도 Redis 장애가 있으면 인증 작업은 503을 반환할 수 있습니다.
 
 ### 계정 관리
 

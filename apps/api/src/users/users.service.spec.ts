@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, UnauthorizedException } from '@
 import { vi } from 'vitest';
 import { transactionMock } from '../../test/fixtures.js';
 import { AuthPasswordService } from '../auth/auth-password.service.js';
-import { AuthRedisStore } from '../auth/auth-redis.store.js';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
@@ -26,7 +25,6 @@ describe('사용자 서비스', () => {
     withdrawAndIncrementSecurityStamp: vi.fn(), lockPurgeCandidates: vi.fn(), deleteByIds: vi.fn(),
   };
   const passwords = { normalize: vi.fn((value: string) => value.normalize('NFC')), verify: vi.fn(), hash: vi.fn() };
-  const authStore = { invalidateUserState: vi.fn() };
   let service: UsersService;
 
   beforeEach(() => {
@@ -39,12 +37,10 @@ describe('사용자 서비스', () => {
     users.deleteByIds.mockResolvedValue([]);
     passwords.verify.mockResolvedValue(true);
     passwords.hash.mockResolvedValue('argon2-new-hash');
-    authStore.invalidateUserState.mockResolvedValue(undefined);
     service = new UsersService(
       database as unknown as DrizzleDbProvider,
       users as unknown as UsersRepository,
       passwords as unknown as AuthPasswordService,
-      authStore as unknown as AuthRedisStore,
     );
   });
 
@@ -79,7 +75,6 @@ describe('사용자 서비스', () => {
     expect(users.changePasswordAndIncrementSecurityStamp).toHaveBeenCalledWith({
       id: 31n, expectedSecurityStamp: 2, expectedPasswordHash: 'argon2-old-hash', newPasswordHash: 'argon2-new-hash',
     });
-    expect(authStore.invalidateUserState).toHaveBeenCalledWith('31', 2);
   });
 
   it('비밀번호 검증 후 해시가 바뀌면 변경을 거부한다', async () => {
@@ -92,7 +87,6 @@ describe('사용자 서비스', () => {
     users.findById.mockResolvedValueOnce(userRow).mockResolvedValueOnce({ ...userRow, securityStamp: 3 });
     await expect(service.changePassword(31n, 2, 'current-password', 'a-very-long-new-password')).rejects.toThrow(UnauthorizedException);
     expect(users.changePasswordAndIncrementSecurityStamp).not.toHaveBeenCalled();
-    expect(authStore.invalidateUserState).not.toHaveBeenCalled();
   });
 
   it('탈퇴 비밀번호가 틀리면 계정을 변경하지 않는다', async () => {
@@ -102,20 +96,13 @@ describe('사용자 서비스', () => {
     expect(users.withdrawAndIncrementSecurityStamp).not.toHaveBeenCalled();
   });
 
-  it('계정 탈퇴를 커밋한 뒤 사용자 인증 상태를 무효화한다', async () => {
+  it('계정 탈퇴 시 보안 스탬프를 증가시킨다', async () => {
     await service.withdraw(31n, 2, 'current-password');
     expect(users.findById).toHaveBeenLastCalledWith(31n, true);
     expect(users.withdrawAndIncrementSecurityStamp).toHaveBeenCalledWith({
       id: 31n, expectedSecurityStamp: 2, expectedPasswordHash: 'argon2-old-hash',
     });
     expect(database.withTransaction).toHaveBeenCalledTimes(1);
-    expect(authStore.invalidateUserState).toHaveBeenCalledWith('31', 2);
-  });
-
-  it('인증 상태 정리에 실패해도 비밀번호 변경 성공은 유지한다', async () => {
-    authStore.invalidateUserState.mockRejectedValue(new Error('REDIS_UNAVAILABLE'));
-    await expect(service.changePassword(31n, 2, 'current-password', 'a-very-long-new-password')).resolves.toBeUndefined();
-    expect(users.changePasswordAndIncrementSecurityStamp).toHaveBeenCalledTimes(1);
   });
 
   it('탈퇴 계정 정리에서 잠근 후보만 지우고 다음 커서를 반환한다', async () => {
@@ -130,9 +117,6 @@ describe('사용자 서비스', () => {
     expect(database.withTransaction).toHaveBeenCalledTimes(1);
     expect(users.lockPurgeCandidates).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00.000Z'), 30n, 2);
     expect(users.deleteByIds).toHaveBeenCalledWith([41n, 44n]);
-    expect(authStore.invalidateUserState).toHaveBeenCalledTimes(2);
-    expect(authStore.invalidateUserState).toHaveBeenNthCalledWith(1, '41', 2);
-    expect(authStore.invalidateUserState).toHaveBeenNthCalledWith(2, '44', 2);
   });
 
   it('정리 후보에서 활성·기준 시각과 같은 계정을 제외한다', async () => {
@@ -145,7 +129,5 @@ describe('사용자 서비스', () => {
     users.deleteByIds.mockResolvedValue([41n]);
     await expect(service.purgeWithdrawn(withdrawnBefore, 3)).resolves.toEqual({ deletedCount: 1, nextCursor: null });
     expect(users.deleteByIds).toHaveBeenCalledWith([41n]);
-    expect(authStore.invalidateUserState).toHaveBeenCalledTimes(1);
-    expect(authStore.invalidateUserState).toHaveBeenCalledWith('41', 2);
   });
 });

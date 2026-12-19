@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import { AuthPasswordService } from '../auth/auth-password.service.js';
-import { AuthRedisStore } from '../auth/auth-redis.store.js';
 import { serializeUser } from '../common/user-profile.js';
 import { UsersRepository } from './users.repository.js';
 import type { UserRow } from '../database/schema.js';
@@ -13,7 +12,6 @@ export class UsersService {
     private readonly drizzleDbProvider: DrizzleDbProvider,
     private readonly usersRepository: UsersRepository,
     private readonly authPasswordService: AuthPasswordService,
-    private readonly authRedisStore: AuthRedisStore,
   ) {
   }
 
@@ -60,7 +58,6 @@ export class UsersService {
         throw new ConflictException('계정 정보가 변경되었습니다. 다시 시도해 주세요.');
       }
     });
-    await this.authRedisStore.invalidateUserState(id.toString(), securityStamp).catch(() => undefined);
   }
 
   async withdraw(id: bigint, securityStamp: number, currentPassword: string): Promise<void> {
@@ -85,22 +82,18 @@ export class UsersService {
         throw new ConflictException('계정 정보가 변경되었습니다. 다시 시도해 주세요.');
       }
     });
-    await this.authRedisStore.invalidateUserState(id.toString(), securityStamp).catch(() => undefined);
   }
 
   async purgeWithdrawn(withdrawnBefore: Date, limit: number, cursor?: bigint): Promise<UserPurgeResultDto> {
-    const result = await this.drizzleDbProvider.withTransaction(async () => {
+    return this.drizzleDbProvider.withTransaction(async () => {
       const candidates = await this.usersRepository.lockPurgeCandidates(withdrawnBefore, cursor, limit);
       const eligible = candidates.filter(({ withdrawnAt }) => withdrawnAt !== null && withdrawnAt < withdrawnBefore);
       const deleted = await this.usersRepository.deleteByIds(eligible.map(({ id }) => id));
-      const candidatesById = new Map(eligible.map(({ id, securityStamp }) => [id, securityStamp]));
       return {
-        deletedUsers: deleted.map((id) => ({ id, securityStamp: candidatesById.get(id)! })),
+        deletedCount: deleted.length,
         nextCursor: eligible.length === limit && deleted.length === eligible.length ? eligible.at(-1)!.id.toString() : null,
       };
     });
-    await Promise.all(result.deletedUsers.map(({ id, securityStamp }) => this.authRedisStore.invalidateUserState(id.toString(), securityStamp).catch(() => undefined)));
-    return { deletedCount: result.deletedUsers.length, nextCursor: result.nextCursor };
   }
 
   private async getActiveUser(id: bigint, securityStamp: number, forUpdate = false): Promise<UserRow> {

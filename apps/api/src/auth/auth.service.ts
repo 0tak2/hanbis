@@ -232,7 +232,6 @@ export class AuthService {
         throw new BadRequestException('이메일 인증을 다시 해 주세요.');
       }
     });
-    await this.authRedisStore.invalidateUserState(user.id.toString(), grant.securityStamp!).catch(() => undefined);
   }
 
   async completeRecovery(input: { verificationToken: string; newPassword: string }): Promise<AuthResult> {
@@ -250,7 +249,6 @@ export class AuthService {
       }
       return updated;
     });
-    await this.authRedisStore.invalidateUserState(restored.id.toString(), grant.securityStamp!).catch(() => undefined);
     return this.createAuthResult(restored);
   }
 
@@ -295,11 +293,8 @@ export class AuthService {
         now,
       });
       return { user: serializeUser(user), tokens };
-    } catch (error) {
+    } catch {
       await this.authRedisStore.deleteSession(authSessionKey(sessionId)).catch(() => undefined);
-      if (error instanceof Error && error.message === 'SESSION_REVOKED') {
-        throw new UnauthorizedException('로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.');
-      }
       throw new ServiceUnavailableException('로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   }

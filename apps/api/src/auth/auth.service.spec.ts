@@ -91,7 +91,7 @@ describe('AuthService', () => {
     expect(sessions.createSession).not.toHaveBeenCalled();
   });
 
-  it('비밀번호 변경 커밋 뒤 Redis 정리 실패가 성공한 재설정을 되돌리지 않는다', async () => {
+  it('비밀번호 재설정 시 DB에서 보안 스탬프를 증가시킨다', async () => {
     const user = activeUser();
     const database = { withTransaction: vi.fn(async (action: () => Promise<unknown>) => action()) };
     const users = {
@@ -101,7 +101,6 @@ describe('AuthService', () => {
     const passwords = { hash: vi.fn().mockResolvedValue('new-hash') };
     const sessions = {
       consumeGrant: vi.fn().mockResolvedValue({ purpose: 'password-reset', email: user.email, userId: user.id.toString(), securityStamp: 0 }),
-      invalidateUserState: vi.fn().mockRejectedValue(new Error('REDIS_UNAVAILABLE')),
     };
     const service = makeService(database, users, passwords, sessions);
 
