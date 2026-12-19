@@ -2,8 +2,8 @@
 
 import type { AuthTokenPair } from '@hanbis/contracts/auth';
 import type { TodayResponse } from '@hanbis/contracts/hanbi';
-import { useInfiniteQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
-import { ApiResponseError, authApi } from './auth-api';
+import { useInfiniteQuery, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiResponseError, authApi, authenticatedRequest } from './auth-api';
 import { useAuthSession } from './auth-queries';
 import { getTokenFamily, isSameTokenFamily, readLatestTokenPair } from './auth-session';
 import { queryKeys } from './query-keys';
@@ -26,6 +26,33 @@ export function useHanbiLikesList() {
     initialPageParam: null as string | null,
     getNextPageParam: (last, _pages, _lastParam, pageParams) =>
       last.nextCursor && !pageParams.includes(last.nextCursor) ? last.nextCursor : undefined,
+    enabled: Boolean(family),
+    retry: false,
+  });
+}
+
+export function useRecentHanbiLikes() {
+  const { pair } = useAuthSession();
+  const family = getTokenFamily(pair);
+  return useQuery({
+    queryKey: [...queryKeys.private.hanbiLikes(family?.userId ?? 'unknown', family?.sessionId ?? 'unknown'), 'recent'],
+    queryFn: ({ signal }) => fetchHanbiLikes({ limit: 5, signal, pair }),
+    enabled: Boolean(family),
+    retry: false,
+  });
+}
+
+export function usePersonalizedTodayMenus(date: string) {
+  const { pair } = useAuthSession();
+  const family = getTokenFamily(pair);
+  return useQuery({
+    queryKey: [...queryKeys.private.todayMenus(family?.userId ?? 'unknown', family?.sessionId ?? 'unknown'), date],
+    queryFn: async ({ signal }) => {
+      if (!pair) throw new ApiResponseError(401, '로그인이 필요합니다.');
+      const today = await authenticatedRequest<TodayResponse>('/api/v1/hanbis', { signal, expectedPair: pair });
+      if (!isSameTokenFamily(pair, readLatestTokenPair())) throw new ApiResponseError(409, '로그인 상태가 바뀌었습니다. 다시 시도해 주세요.');
+      return today;
+    },
     enabled: Boolean(family),
     retry: false,
   });

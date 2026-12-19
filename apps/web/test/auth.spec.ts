@@ -136,6 +136,77 @@ test("내 계정 즐겨찾기는 자동으로 다음 페이지를 조회하고 �
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
+test("비로그인 사용자는 메인 즐겨찾기 안내에서 식단 카드의 별표를 눌러 로그인한다", async ({ page }) => {
+  api.setHanbis(favoriteHanbis(1));
+  await page.goto("/");
+  await expect(page.getByText("로그인하면 즐겨찾기를 이용할 수 있어요.")).toBeVisible();
+  await expect(page.getByText("오늘의 제육볶음")).toBeVisible();
+  await page.getByRole("button", { name: "매장 1 즐겨찾기 등록" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(api.requests.filter(({ path }) => path.includes("/likes/hanbis"))).toHaveLength(0);
+});
+
+test("메인은 최근 즐겨찾기 최대 다섯 개를 표시하고 전체 식단과 별표 상태를 동기화한다", async ({ page }) => {
+  const { user } = await addPageSession(page, "home-favorites@example.com");
+  const hanbis = favoriteHanbis(7);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(user.id, hanbis.slice(0, 6).map(({ id }) => id));
+  await page.goto("/");
+  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const all = page.getByRole("region", { name: "전체 매장 식단" });
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
+  await expect(all.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
+  await expect(recent.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(all.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 해제" })).toHaveAttribute("aria-pressed", "true");
+  const path = userPath(user.id, "/likes/hanbis");
+  const gate = api.holdNextRequest("DELETE", `${path}/100`);
+  await recent.getByRole("button", { name: "매장 1 즐겨찾기 해제" }).click();
+  await gate.entered;
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 해제" })).toBeDisabled();
+  gate.release();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 등록" })).toHaveAttribute("aria-pressed", "false");
+  await expect(recent.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(recent.getByRole("heading", { name: "매장 6", exact: true })).toBeVisible();
+  await all.getByRole("button", { name: "매장 7 즐겨찾기 등록" }).click();
+  await expect(recent.getByRole("heading", { level: 3 }).first()).toHaveText("매장 7");
+  await expect(all.getByRole("button", { name: "매장 7 즐겨찾기 해제" })).toBeVisible();
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
+  await expect(page).toHaveURL(/\/$/);
+  await recent.getByRole("link", { name: "더보기" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
+});
+
+test("이전 계정의 늦은 즐겨찾기 응답은 새 계정의 별표와 목록을 바꾸지 않는다", async ({ page, context }) => {
+  const first = api.addUser("favorites-first@example.com");
+  const second = api.addUser("favorites-second@example.com");
+  const hanbis = favoriteHanbis(3);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(second.id, [hanbis[2].id]);
+  const firstPair = api.issuePair(first.id);
+  await storePair(page, firstPair);
+  await page.goto("/");
+  const all = page.getByRole("region", { name: "전체 매장 식단" });
+  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const path = userPath(first.id, `/likes/hanbis/${hanbis[0].id}`);
+  const gate = api.holdNextRequest("POST", path);
+  await all.getByRole("button", { name: "매장 1 즐겨찾기 등록" }).click();
+  await gate.entered;
+  const secondTab = await context.newPage();
+  await secondTab.goto("/login");
+  await fillLogin(secondTab, second.email);
+  await expect(secondTab).toHaveURL(/\/account$/);
+  await expect(recent.getByRole("heading", { name: "매장 3", exact: true })).toBeVisible();
+  const response = page.waitForResponse((result) => new URL(result.url()).pathname === path && result.request().method() === "POST");
+  gate.release();
+  await (await response).finished();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 등록" })).toBeEnabled();
+  await expect(recent.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(1);
+  expect(await storedPair(page)).toEqual(await storedPair(secondTab));
+});
+
 test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 Bearer 요청에 쓴다", async ({
   page,
   context,

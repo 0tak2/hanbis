@@ -630,7 +630,14 @@ export class AuthApiServer {
     }
 
     if (record.method === "GET" && record.path === "/api/v1/hanbis") {
-      respond(response, 200, { date: "2026-12-12", hanbis: [] });
+      const owner = this.ownerFromAuthorization(record.authorization);
+      if (record.authorization && (!owner || this.expiredAccessTokens.has(record.authorization.slice(7)) || this.revokedSessions.has(owner.sessionId))) {
+        respond(response, 401, { message: "로그인이 필요합니다." });
+        return;
+      }
+      const liked = owner ? this.hanbiLikes.get(owner.userId) ?? [] : [];
+      respond(response, 200, { date: "2026-12-12",
+        hanbis: this.hanbis.filter((hanbi) => !hanbi.isClosed).map((hanbi) => ({ ...hanbi, isLiked: liked.includes(hanbi.id) })) });
       return;
     }
 
