@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { test, expect } from '@playwright/test';
+import { handleTestCors } from './api-cors';
 import type { HanbiDto } from '../src/dto/hanbi';
 import type { DailyMenuDto } from '../src/dto/menu';
 
@@ -19,6 +20,7 @@ let repeatNextCursor = false;
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
+    if (handleTestCors(request, response)) return;
     const url = new URL(request.url!, 'http://localhost');
     const path = url.pathname;
     let value: unknown;

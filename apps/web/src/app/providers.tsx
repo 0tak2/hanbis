@@ -5,12 +5,27 @@ import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getAuthSessionSnapshot, getTokenFamily, subscribeAuthSession } from '../lib/auth-session';
+import { queryKeys } from '../lib/query-keys';
 
 let browserQueryClient: QueryClient | undefined;
 
 function getQueryClient() {
   if (typeof window === 'undefined') return new QueryClient();
-  browserQueryClient ??= new QueryClient();
+  if (!browserQueryClient) {
+    const client = new QueryClient();
+    let previousFamily = getTokenFamily(getAuthSessionSnapshot());
+    subscribeAuthSession(() => {
+      const family = getTokenFamily(getAuthSessionSnapshot());
+      if (previousFamily && (previousFamily.userId !== family?.userId || previousFamily.sessionId !== family?.sessionId)) {
+        const queryKey = queryKeys.private.user(previousFamily.userId, previousFamily.sessionId);
+        void client.cancelQueries({ queryKey });
+        client.removeQueries({ queryKey });
+      }
+      previousFamily = family;
+    });
+    browserQueryClient = client;
+  }
   return browserQueryClient;
 }
 

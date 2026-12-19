@@ -3,8 +3,10 @@
 ## 기본 구성
 
 - Next.js App Router·TypeScript·React·Astryx를 사용한다.
+- 애플리케이션 코드에서 React의 `useEffect`는 사용하지 않는다. 렌더링 시 계산, 이벤트 핸들러, 쿼리 및 mutation, `useSyncExternalStore`로 상태와 외부 구독을 처리한다. 린트에서 `useEffect` 사용을 경고한다.
 - 작업 전 `node_modules/next/dist/docs/`에서 해당 기능의 문서와 변경 사항을 확인한다. 경로는 이 앱 디렉터리를 기준으로 찾는다.
 - Cache Components와 Partial Prefetching을 유지한다. 요청 시점에 필요한 데이터는 `connection()` 이후 조회하고 로딩 경계 안에서 처리한다.
+- 프런트엔드 서버에서 캐싱해야 하는 경우를 제외하고 Next.js API Route Handler나 rewrite를 API 프록시로 사용하지 않는다. 브라우저의 백엔드 요청은 운영 Nginx 또는 로컬 API 주소를 통해 직접 전달한다.
 - API 날짜 필터는 쿼리로 전달한다. 공유 페이지의 대표 주소와 OG 메타데이터는 서버에서 만든다.
 - 관리자 키와 R2 인증 정보를 웹 환경 변수나 클라이언트 코드에 넣지 않는다.
 - 한국어 작업 규칙을 유지하도록 Next의 `agentRules` 자동 생성은 끈다.
