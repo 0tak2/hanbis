@@ -1,0 +1,415 @@
+import { expect, test, type Page } from "@playwright/test";
+import { testApiOrigin } from "./api-cors";
+import { AuthApiServer, testEmailCode, type TestTokenPair } from "./auth-api-server";
+
+const authStorageKey = "hanbis.auth.v1";
+const defaultPassword = "HanbisPassword!123";
+const newPassword = "NewHanbisPassword!456";
+const api = new AuthApiServer();
+
+test.beforeAll(async () => {
+  await api.start();
+});
+
+test.afterAll(async () => {
+  await api.close();
+});
+
+test.beforeEach(() => {
+  api.reset();
+});
+
+async function storePair(page: Page, pair: TestTokenPair) {
+  await page.addInitScript(
+    ({ key, value }) => {
+      if (sessionStorage.getItem("hanbis.test.auth-seeded") === "1") return;
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+      sessionStorage.setItem("hanbis.test.auth-seeded", "1");
+    },
+    { key: authStorageKey, value: pair },
+  );
+}
+
+function field(page: Page, label: string) {
+  const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return page.getByLabel(
+    new RegExp(`^${escapedLabel}(?:\\s+(?:∙\\s*)?Required)?$`),
+  );
+}
+
+async function storedPair(page: Page) {
+  return page.evaluate((key) => {
+    const value = localStorage.getItem(key);
+    return value ? (JSON.parse(value) as TestTokenPair) : null;
+  }, authStorageKey);
+}
+
+async function fillLogin(
+  page: Page,
+  email: string,
+  password = defaultPassword,
+) {
+  await field(page, "이메일").fill(email);
+  await field(page, "비밀번호").fill(password);
+  await page.getByRole("button", { name: "로그인" }).click();
+}
+
+async function requestSignupCode(page: Page, email: string) {
+  await field(page, "이메일").fill(email);
+  await page.getByRole("button", { name: "인증 코드 보내기" }).click();
+  await expect(field(page, "인증 코드")).toBeVisible();
+  await expect(page.getByText(`입력한 이메일 주소: ${email}`)).toBeVisible();
+  await expect(page.getByText("메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.")).toBeVisible();
+  await field(page, "인증 코드").fill("123456");
+  await page.getByRole("button", { name: "코드 확인" }).click();
+  await expect(field(page, "인증 코드")).toHaveAccessibleDescription(/메일에서 받은 22자 인증 코드를 그대로 입력해 주세요/);
+  await field(page, "인증 코드").fill(testEmailCode.toLowerCase());
+  await page.getByRole("button", { name: "코드 확인" }).click();
+  await expect(page.getByText("인증 코드가 올바르지 않거나 만료되었습니다.")).toBeVisible();
+  await field(page, "인증 코드").fill(testEmailCode);
+  await page.getByRole("button", { name: "코드 확인" }).click();
+}
+
+async function completeNewPassword(page: Page, password = newPassword) {
+  await field(page, "새 비밀번호").fill(password);
+  await field(page, "새 비밀번호 확인").fill(password);
+}
+
+function userPath(userId: string, suffix = "") {
+  return `/api/v1/users/${encodeURIComponent(userId)}${suffix}`;
+}
+
+test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 Bearer 요청에 쓴다", async ({
+  page,
+  context,
+}) => {
+  const user = api.addUser("known@example.com");
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/login");
+  await page.getByRole("button", { name: "로그인" }).click();
+  await expect(
+    page.getByText("이메일을 입력해 주세요.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("비밀번호를 입력해 주세요.", { exact: true }),
+  ).toBeVisible();
+  expect(
+    api.requests.filter((request) => request.path === "/api/v1/auth/login"),
+  ).toHaveLength(0);
+
+  await fillLogin(page, user.email);
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  const pair = await storedPair(page);
+  expect(pair).toMatchObject({
+    accessToken: expect.any(String),
+    refreshToken: expect.any(String),
+  });
+  expect(
+    Object.keys(pair!).sort((left, right) => left.localeCompare(right)),
+  ).toEqual([
+    "accessToken",
+    "accessTokenExpiresAt",
+    "refreshToken",
+    "refreshTokenExpiresAt",
+  ]);
+  expect(
+    await page.evaluate(() => localStorage.getItem("accessToken")),
+  ).toBeNull();
+  expect(
+    await page.evaluate(() => localStorage.getItem("refreshToken")),
+  ).toBeNull();
+  expect(await context.cookies()).toEqual([]);
+  expect(
+    api.requests.find((request) => request.path === userPath(user.id))
+      ?.authorization,
+  ).toBe(`Bearer ${pair!.accessToken}`);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await page.goto("/");
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  expect(await storedPair(page)).toEqual(pair);
+  expect(pageErrors).toEqual([]);
+});
+
+test("사용자 경로 ID가 Bearer token family와 다르면 직접 호출한 API가 403을 반환한다", async ({ request }) => {
+  const owner = api.addUser("path-owner@example.com");
+  const other = api.addUser("path-other@example.com");
+  const pair = api.issuePair(owner.id);
+  const response = await request.get(testApiOrigin + userPath(other.id), {
+    headers: { authorization: `Bearer ${pair.accessToken}` },
+  });
+  expect(response.status()).toBe(403);
+  expect(
+    api.requests.find((item) => item.path === userPath(other.id))?.authorization,
+  ).toBe(`Bearer ${pair.accessToken}`);
+});
+
+test("회원가입 이메일 코드와 비밀번호 확인을 거쳐 계정을 만든다", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/signup");
+  await requestSignupCode(page, "new-user@example.com");
+  await expect(
+    page.getByRole("heading", { name: "계정 정보 입력" }),
+  ).toBeVisible();
+  await field(page, "닉네임").fill("새 사용자");
+  await field(page, "새 비밀번호").fill(newPassword);
+  await field(page, "새 비밀번호 확인").fill("다른비밀번호!789012");
+  await page.getByRole("button", { name: "회원가입 완료" }).click();
+  await expect(field(page, "새 비밀번호 확인")).toHaveAccessibleDescription(
+    /비밀번호가 일치하지 않습니다\./,
+  );
+  await field(page, "새 비밀번호 확인").fill(newPassword);
+  await page.getByRole("button", { name: "회원가입 완료" }).click();
+
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByText("new-user@example.com")).toBeVisible();
+  const completeRequest = api.requests.find(
+    (request) => request.path === "/api/v1/auth/signup/complete",
+  );
+  expect(completeRequest?.body).toMatchObject({
+    nickname: "새 사용자",
+    password: newPassword,
+  });
+  expect(completeRequest?.body).not.toHaveProperty("email");
+  expect((await storedPair(page))?.accessToken).toEqual(expect.any(String));
+  expect(await context.cookies()).toEqual([]);
+});
+
+test("비밀번호 재설정 인증 후 새 비밀번호로 다시 로그인한다", async ({
+  page,
+}) => {
+  api.addUser("reset@example.com");
+  await page.goto("/password-reset");
+  await requestSignupCode(page, "reset@example.com");
+  await expect(
+    page.getByRole("heading", { name: "새 비밀번호 설정" }),
+  ).toBeVisible();
+  await completeNewPassword(page);
+  await page.getByRole("button", { name: "비밀번호 변경" }).click();
+  await expect(
+    page.getByRole("heading", { name: "비밀번호를 변경했습니다" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "로그인으로 이동" }).click();
+  await fillLogin(page, "reset@example.com", newPassword);
+  await expect(page).toHaveURL(/\/account$/);
+  expect(
+    api.requests.some(
+      (request) => request.path === "/api/v1/auth/password-reset/complete",
+    ),
+  ).toBe(true);
+});
+
+test("탈퇴 계정 복구도 새 비밀번호로 로그인 pair를 발급한다", async ({
+  page,
+  context,
+}) => {
+  api.addUser("restore@example.com", defaultPassword, "복구 사용자", true);
+  await page.goto("/recovery");
+  await requestSignupCode(page, "restore@example.com");
+  await expect(page.getByRole("heading", { name: "계정 복구" })).toBeVisible();
+  await completeNewPassword(page);
+  await page.getByRole("button", { name: "계정 복구" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByText("restore@example.com")).toBeVisible();
+  expect(
+    api.requests.some(
+      (request) => request.path === "/api/v1/auth/recovery/complete",
+    ),
+  ).toBe(true);
+  expect((await storedPair(page))?.refreshToken).toEqual(expect.any(String));
+  expect(await context.cookies()).toEqual([]);
+});
+
+test("만료 access token은 한 번 refresh한 뒤 요청을 다시 보낸다", async ({
+  page,
+  context,
+}) => {
+  const user = api.addUser("refresh@example.com");
+  const originalPair = api.issuePair(user.id);
+  api.expireAccess(originalPair);
+  await storePair(page, originalPair);
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+
+  const refreshRequests = api.requests.filter(
+    (request) => request.path === "/api/v1/auth/refresh",
+  );
+  expect(refreshRequests).toHaveLength(1);
+  expect(refreshRequests[0].body.refreshToken).toBe(originalPair.refreshToken);
+  const meRequests = api.requests.filter(
+    (request) => request.path === userPath(user.id) && request.method === "GET",
+  );
+  expect(meRequests.map((request) => request.authorization)).toEqual([
+    `Bearer ${originalPair.accessToken}`,
+    `Bearer ${(await storedPair(page))?.accessToken}`,
+  ]);
+  expect((await storedPair(page))?.refreshToken).not.toBe(
+    originalPair.refreshToken,
+  );
+  expect(await context.cookies()).toEqual([]);
+});
+
+test("동시 탭은 Web Locks 아래 refresh를 한 번만 회전한다", async ({
+  page,
+  context,
+}) => {
+  const user = api.addUser("tabs@example.com");
+  const originalPair = api.issuePair(user.id);
+  api.expireAccess(originalPair);
+  await storePair(page, originalPair);
+  const gate = api.holdNextRefresh();
+  await page.goto("/account");
+  await gate.entered;
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/account");
+  await api.waitForRequests(
+    (requests) =>
+      requests.filter((request) => request.path === userPath(user.id)).length >=
+      2,
+  );
+  gate.release();
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(
+    secondTab.getByRole("heading", { name: "계정 설정" }),
+  ).toBeVisible();
+  expect(
+    api.requests.filter((request) => request.path === "/api/v1/auth/refresh"),
+  ).toHaveLength(1);
+  expect((await storedPair(page))?.refreshToken).not.toBe(
+    originalPair.refreshToken,
+  );
+});
+
+test("refresh가 401이면 세션 pair와 계정 화면을 지운다", async ({ page }) => {
+  const user = api.addUser("expired@example.com");
+  const pair = api.issuePair(user.id);
+  api.expireAccess(pair);
+  api.failRefreshWith(401);
+  await storePair(page, pair);
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await storedPair(page)).toBeNull();
+  expect(
+    api.requests.filter((request) => request.path === "/api/v1/auth/refresh"),
+  ).toHaveLength(1);
+});
+
+test("refresh 네트워크 장애 때 기존 pair를 보존한다", async ({ page }) => {
+  const user = api.addUser("temporary-failure@example.com");
+  const pair = api.issuePair(user.id);
+  api.expireAccess(pair);
+  api.failRefreshWith(503);
+  await storePair(page, pair);
+  await page.goto("/account");
+  await expect(
+    page.getByText("계정 정보를 불러오지 못했습니다."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "다시 시도" })).toBeVisible();
+  expect(await storedPair(page)).toEqual(pair);
+  expect(
+    api.requests.filter((request) => request.path === "/api/v1/auth/refresh")
+      .length,
+  ).toBeGreaterThan(0);
+});
+
+test("logout이 refresh 대기 중 완료되면 응답이 기존 pair를 복원하지 않는다", async ({
+  page,
+  context,
+}) => {
+  const user = api.addUser("logout-race@example.com");
+  const pair = api.issuePair(user.id);
+  api.expireAccess(pair);
+  await storePair(page, pair);
+  const gate = api.holdNextRefresh();
+  await page.goto("/account");
+  await gate.entered;
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/account");
+  await expect(
+    secondTab.getByRole("button", { name: "로그아웃" }),
+  ).toBeVisible();
+  await secondTab.getByRole("button", { name: "로그아웃" }).click();
+  await expect.poll(() => storedPair(page)).toBeNull();
+  gate.release();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await storedPair(page)).toBeNull();
+});
+
+test("인증 화면과 계정 화면은 모바일·데스크톱에서 hydration 오류나 가로 넘침 없이 보인다", async ({
+  page,
+}, testInfo) => {
+  const user = api.addUser("layout@example.com");
+  const pair = api.issuePair(user.id);
+  await storePair(page, pair);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const routes = [
+    { path: "/login", heading: "로그인" },
+    { path: "/signup", heading: "회원가입" },
+    { path: "/password-reset", heading: "비밀번호 재설정" },
+    { path: "/recovery", heading: "계정 복구" },
+    { path: "/account", heading: "계정 설정" },
+  ];
+
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of routes) {
+      await page.goto(route.path);
+      await expect(
+        page.getByRole("heading", { name: route.heading }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+      ).toBe(false);
+      if (route.path === "/login" || route.path === "/account") {
+        await page.screenshot({
+          path: testInfo.outputPath(`auth-${width}-${route.path.slice(1)}.png`),
+        });
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("이메일을 변경하면 이전 코드 확인 응답을 무시한다", async ({ page }) => {
+  await page.goto("/signup");
+  await field(page, "이메일").fill("old-code@example.com");
+  await page.getByRole("button", { name: "인증 코드 보내기" }).click();
+  await expect(field(page, "인증 코드")).toBeVisible();
+  const path = "/api/v1/auth/signup/verify-email-code";
+  const gate = api.holdNextRequest("POST", path);
+  await field(page, "인증 코드").fill(testEmailCode);
+  await page.getByRole("button", { name: "코드 확인" }).click();
+  await gate.entered;
+  await page.getByRole("button", { name: "이메일 주소 변경" }).click();
+  await field(page, "이메일").fill("new-code@example.com");
+  const response = page.waitForResponse((result) => new URL(result.url()).pathname === path);
+  gate.release();
+  await (await response).finished();
+  await expect(field(page, "이메일")).toHaveValue("new-code@example.com");
+  await page.getByRole("button", { name: "인증 코드 보내기" }).click();
+  await expect(page.getByText("입력한 이메일 주소: new-code@example.com")).toBeVisible();
+});
+
+test("재전송 제한은 실제 경과 시간을 기준으로 해제한다", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/signup");
+  await field(page, "이메일").fill("cooldown@example.com");
+  await page.getByRole("button", { name: "인증 코드 보내기" }).click();
+  await expect(page.getByRole("button", { name: /초 뒤 다시 보내기/ })).toBeDisabled();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByRole("button", { name: "인증 코드 다시 보내기" })).toBeEnabled();
+});

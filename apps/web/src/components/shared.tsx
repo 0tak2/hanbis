@@ -5,11 +5,42 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
+import { Button } from '@astryxdesign/core/Button';
+import { useMutation } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { authApi } from '../lib/auth-api';
+import { clearTokenFamily, readLatestTokenPair } from '../lib/auth-session';
+import { useAuthSession } from '../lib/auth-queries';
 
 export function Brand() {
   return <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
     <Link href="/" weight="bold" size="xl" color="primary">hanbis</Link>
-    <Text color="secondary">직장인의 든든한 점심</Text>
+    <HStack gap={4} vAlign="center" wrap="wrap">
+      <Text color="secondary">직장인의 든든한 점심</Text>
+      <AuthActions />
+    </HStack>
+  </HStack>;
+}
+
+function AuthActions() {
+  const router = useRouter();
+  const { pair } = useAuthSession();
+  const logout = useMutation({
+    mutationFn: async (expectedPair: NonNullable<typeof pair>) => {
+      const cleared = await clearTokenFamily(expectedPair);
+      void authApi.logoutCaptured(expectedPair.accessToken);
+      return cleared;
+    },
+    onSuccess: () => {
+      if (!readLatestTokenPair()) router.push('/');
+    },
+  });
+  return pair ? <HStack gap={3} vAlign="center" wrap="wrap">
+    <Link href="/account">내 계정</Link>
+    <Button label="로그아웃" size="sm" isLoading={logout.isPending} onClick={() => pair && logout.mutate(pair)} />
+  </HStack> : <HStack gap={3} vAlign="center">
+    <Link href="/login">로그인</Link>
+    <Link href="/signup">회원가입</Link>
   </HStack>;
 }
 
