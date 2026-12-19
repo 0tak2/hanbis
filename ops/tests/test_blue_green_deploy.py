@@ -11,8 +11,17 @@ REPO = Path(__file__).resolve().parents[2]
 REVISION = "1" * 40
 ACTIVE_API_REVISION = "2" * 40
 ACTIVE_WEB_REVISION = "3" * 40
-BLUE = "upstream hanbis_backend {\n    server 127.0.0.1:18080;\n}\n"
-GREEN = "upstream hanbis_backend {\n    server 127.0.0.1:18081;\n}\n"
+
+
+def upstream_config(base):
+    return (
+        f"upstream hanbis_api {{\n    server 127.0.0.1:{base};\n    server 127.0.0.1:{base + 1};\n    keepalive 16;\n}}\n"
+        f"upstream hanbis_web {{\n    server 127.0.0.1:{base + 10};\n    server 127.0.0.1:{base + 11};\n    keepalive 16;\n}}\n"
+    )
+
+
+BLUE = upstream_config(18100)
+GREEN = upstream_config(18200)
 
 FAKE_COMMAND = '''#!/usr/bin/env python3
 import json
@@ -26,9 +35,19 @@ state = Path(os.environ["HANBIS_DEPLOY_STATE_DIR"])
 mode = os.environ["TEST_MODE"]
 with (state / "commands").open("a") as log:
     log.write(json.dumps([command, *args]) + "\\n")
+def image_id(service, tag):
+    active_revision = ("2" if service == "api" else "3") * 40
+    version = "active" if tag == "main-" + active_revision else "new"
+    return f"sha256:{version}-{service}"
+
+
 if command == "docker":
     if args[:2] == ["image", "inspect"]:
-        if args[-1] == "sha256:active-api":
+        if "{{.Id}}" in args:
+            ref = args[-1]
+            service = "api" if "hanbis-api" in ref else "web"
+            print(image_id(service, ref.split(":")[-1]))
+        elif args[-1] == "sha256:active-api":
             print("2" * 40)
         elif args[-1] in ("sha256:active-web", "sha256:active-web-alternate"):
             print("3" * 40)
@@ -39,45 +58,63 @@ if command == "docker":
     elif args[0] == "ps":
         service = next(arg.split("=")[-1] for arg in args if arg.startswith("label=com.docker.compose.service="))
         if mode != "no-active-slot":
-            print(f"active-{service}1\\nactive-{service}2")
+            print(f"active-{service}")
     elif args[0] == "inspect":
         if args[-1].startswith("active-"):
-            service = args[-1][7:-1]
+            service = args[-1][7:].removesuffix("-replica")
             revision = ("2" if service == "api" else "3") * 40
             image_id = f"sha256:active-{service}"
-            if mode == "active-mixed" and args[-1].endswith("2"):
+            if mode == "active-mixed" and args[-1].endswith("-replica"):
                 image_id = f"sha256:active-{service}-alternate"
             print(f"{image_id} ghcr.io/0tak2/hanbis-{service}:main-{revision}")
         else:
-            print("true healthy 0")
+            service = args[-1].removesuffix("-replica")
+            tag = os.environ[service.upper() + "_IMAGE_TAG"]
+            actual_id = image_id(service, tag)
+            if mode == "web-image-mismatch" and service == "web":
+                actual_id = "sha256:incorrect-image"
+            print("true healthy 0 " + actual_id)
+    elif args[0] == "port":
+        service = args[1].removesuffix("-replica")
+        replica = args[1].endswith("-replica")
+        variable = service.upper() + ("_REPLICA_PORT" if replica and mode != "duplicate-port" else "_PORT")
+        print("127.0.0.1:" + os.environ[variable])
     elif args[0] == "compose":
         if "--format" in args and "config" in args:
-            print(Path(os.environ["TEST_CONFIG"]).read_text())
+            config = json.loads(Path(os.environ["TEST_CONFIG"]).read_text())
+            services = ("api", "api-replica", "web", "web-replica") if "-p" in args else ("postgres", "redis")
+            if "-p" in args:
+                for service in services:
+                    config["services"][service]["ports"][0]["published"] = os.environ[service.upper().replace("-", "_") + "_PORT"]
+            print(json.dumps({"services": {name: config["services"][name] for name in services}}))
         elif "exec" in args:
             print("simulated backup")
         elif "ps" in args:
-            print("api1\\napi2\\nweb1\\nweb2\\ngateway")
+            service = args[-1]
+            print(service)
 elif command == "curl":
     url = args[-1]
-    if mode == "candidate-unhealthy" and ":18081" in url:
+    port = int(url.split(":")[2].split("/")[0])
+    service = "api" if url.endswith("/health") else "web"
+    first_port = int(os.environ[service.upper() + "_PORT"])
+    if mode == "candidate-unhealthy" and port != 18082:
         sys.exit(1)
-    if mode == "stabilization-failed" and ":18081" in url and (state / "slept").exists():
+    if mode == "stabilization-failed" and port != 18082 and (state / "slept").exists():
         sys.exit(1)
-    if mode == "proxy-unhealthy" and ":18082" in url:
+    if mode == "proxy-unhealthy" and port == 18082:
         sys.exit(1)
-    if ":18082" in url:
+    print("HTTP/1.1 200 OK\\r\\n")
+    if port == 18082:
         config = Path(os.environ["NGINX_CONFIG_PATH"]).read_text()
-        if str(os.environ["SLOT_PORT"]) not in config:
+        if str(first_port) not in config:
             sys.exit(1)
-    revision = os.environ["DEPLOY_API_REVISION" if url.endswith("/health") else "DEPLOY_WEB_REVISION"]
-    if mode == "web-revision-mismatch" and not url.endswith("/health"):
-        revision = os.environ["DEPLOY_API_REVISION"]
-    print("HTTP/1.1 200 OK\\r\\nX-Hanbis-Revision: " + revision)
-    print("X-Hanbis-Slot: " + os.environ["DEPLOY_SLOT"] + "\\r\\n\\r\\n")
+        if mode == "wrong-proxy-upstream" and service == "web":
+            first_port = 18110 if first_port == 18210 else 18210
+        print(f"X-Hanbis-Upstream: 127.0.0.1:{first_port}\\r\\n\\r\\n")
 elif command == "sleep":
     (state / "slept").touch()
 elif command == "sudo" and args == ["-n", "nginx", "-t"] and mode == "nginx-test-failed":
-    if "18081" in Path(os.environ["NGINX_CONFIG_PATH"]).read_text():
+    if "18200" in Path(os.environ["NGINX_CONFIG_PATH"]).read_text():
         sys.exit(1)
 '''
 
@@ -116,7 +153,7 @@ class BlueGreenDeployTests(unittest.TestCase):
         return subprocess.run(
             ["bash", str(REPO / "ops/deploy.sh"), tag, component], cwd=REPO,
             env={**self.env, "TEST_MODE": mode}, capture_output=True, text=True,
-            timeout=30,
+            timeout=60,
         )
 
     def commands(self):
@@ -132,6 +169,10 @@ class BlueGreenDeployTests(unittest.TestCase):
         reload_index = commands.index(["sudo", "-n", "systemctl", "reload", "nginx"])
         self.assertEqual(commands[:reload_index].count(["sleep", "5"]), 12)
         self.assertFalse(any("stop" in command for command in commands))
+        self.assertFalse(any("gateway" in command for command in commands))
+        self.assertTrue(any("--force-recreate" in command and command[-4:] == ["api", "api-replica", "web", "web-replica"] for command in commands))
+        for port, path in ((18200, "/health"), (18201, "/health"), (18210, "/"), (18211, "/")):
+            self.assertTrue(any(command[0] == "curl" and command[-1] == f"http://127.0.0.1:{port}{path}" for command in commands))
         self.assertFalse((self.state / "nginx.previous").exists())
 
     def test_second_deployment_targets_blue(self):
@@ -156,7 +197,7 @@ class BlueGreenDeployTests(unittest.TestCase):
         self.assertTrue(any("hanbis-green" in command and "stop" in command for command in commands))
 
     def test_failed_switch_restores_prior_upstream(self):
-        for mode in ("nginx-test-failed", "proxy-unhealthy"):
+        for mode in ("nginx-test-failed", "proxy-unhealthy", "wrong-proxy-upstream"):
             with self.subTest(mode=mode):
                 result = self.deploy(mode=mode)
                 self.assertNotEqual(result.returncode, 0)
@@ -205,8 +246,14 @@ class BlueGreenDeployTests(unittest.TestCase):
                 self.assertEqual(self.config.read_text(), BLUE)
                 self.assertFalse(any("up" in command for command in self.commands()))
 
-    def test_partial_deployment_checks_each_service_revision(self):
-        result = self.deploy(mode="web-revision-mismatch", component="api")
+    def test_partial_deployment_checks_each_service_image(self):
+        result = self.deploy(mode="web-image-mismatch", component="api")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.config.read_text(), BLUE)
+        self.assertFalse(any("reload" in command for command in self.commands()))
+
+    def test_replicas_must_publish_distinct_reserved_ports(self):
+        result = self.deploy(mode="duplicate-port")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.config.read_text(), BLUE)
         self.assertFalse(any("reload" in command for command in self.commands()))

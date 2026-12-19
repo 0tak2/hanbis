@@ -43,71 +43,7 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  migrate:
-    extends:
-      file: ops/compose.application.yaml
-      service: migrate
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  api:
-    extends:
-      file: ops/compose.application.yaml
-      service: api
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-
-  web:
-    extends:
-      file: ops/compose.application.yaml
-      service: web
-    depends_on:
-      api:
-        condition: service_healthy
-
-  gateway:
-    image: nginx:1.30.8-alpine
-    environment:
-      SITE_HOST: ${SITE_HOST:?set SITE_HOST}
-      NGINX_ENVSUBST_FILTER: ^(SITE_HOST|NGINX_RESOLVER)$$
-    ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-    volumes:
-      - ./ops/nginx/15-resolver.envsh:/docker-entrypoint.d/15-resolver.envsh:ro,Z
-      - ./ops/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
-      - type: bind
-        source: ${TLS_CERT_PATH:?set TLS_CERT_PATH}
-        target: /etc/nginx/tls/origin.pem
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${TLS_KEY_PATH:?set TLS_KEY_PATH}
-        target: /etc/nginx/tls/origin.key
-        read_only: true
-        bind:
-          create_host_path: false
-    networks: [application]
-    depends_on:
-      api:
-        condition: service_healthy
-      web:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-    logging: *logging
-    restart: unless-stopped
-
 networks:
-  application:
   database:
 
 volumes:

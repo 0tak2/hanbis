@@ -48,7 +48,7 @@ API_INTERNAL_URL=http://127.0.0.1:4000 NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
 
 개발 Compose에는 PostgreSQL 17만 있으며 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩합니다. API·웹은 CLI로 각각 한 개씩 실행하고 소스 변경을 반영합니다. DB 비밀번호·포트를 바꾸면 `.env`의 `DATABASE_URL`도 맞추세요.
 
-운영 환경용 Docker Compose 구성은 `compose.prod.yaml`과 `ops/compose.blue-green.yaml`에서 제공합니다. 이미지 게시·수동 배포와 러너 설정은 [운영 배포 러너 명세](ops/deployment-runner.md)를 참고하세요.
+운영 DB·Redis는 `compose.prod.yaml`, API·웹은 `ops/compose.blue-green.yaml`로 관리합니다. 호스트 Nginx 하나가 API·웹 컨테이너에 직접 연결합니다. 이미지 게시·수동 배포와 러너 설정은 [운영 배포 러너 명세](ops/deployment-runner.md)를 참고하세요.
 
 개발·운영의 프로젝트명과 DB 볼륨은 분리됩니다. 이전 Compose의 `hanbis_pg_data_release`·`hanbis_pg_data`는 자동 삭제하거나 이관하지 않습니다. API 이미지에는 한국어 PNG 렌더링용 Pretendard Regular/Bold가 포함됩니다.
 

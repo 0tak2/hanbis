@@ -40,24 +40,32 @@ restore_nginx() {
 
 if [[ -f $pending ]]; then
   echo '이전 배포가 중단되어 기존 Nginx upstream을 복구합니다.'
-  restore_nginx || fail 'Nginx 복구 실패: 두 배포 슬롯을 유지합니다.'
+  restore_nginx || fail 'Nginx 복구 실패: 두 Compose 프로젝트를 유지합니다.'
 fi
 
 upstream_config() {
-  printf 'upstream hanbis_backend {\n    server 127.0.0.1:%s;\n}\n' "$1"
+  local base=$1
+  printf 'upstream hanbis_api {\n    server 127.0.0.1:%s;\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n' "$base" "$((base + 1))"
+  printf 'upstream hanbis_web {\n    server 127.0.0.1:%s;\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n' "$((base + 10))" "$((base + 11))"
 }
 
-if cmp -s "$nginx_config" <(upstream_config 18080); then
+if cmp -s "$nginx_config" <(upstream_config 18100); then
   active=blue
   candidate=green
-  export SLOT_PORT=18081
-elif cmp -s "$nginx_config" <(upstream_config 18081); then
+  port_base=18200
+elif cmp -s "$nginx_config" <(upstream_config 18200); then
   active=green
   candidate=blue
-  export SLOT_PORT=18080
+  port_base=18100
 else
   fail 'Nginx upstream 파일이 배포 명세와 일치하지 않습니다.'
 fi
+api_ports=("$port_base" "$((port_base + 1))")
+web_ports=("$((port_base + 10))" "$((port_base + 11))")
+export API_PORT=${api_ports[0]}
+export API_REPLICA_PORT=${api_ports[1]}
+export WEB_PORT=${web_ports[0]}
+export WEB_REPLICA_PORT=${web_ports[1]}
 sudo -n nginx -t
 
 image_revision() {
@@ -84,17 +92,17 @@ pull_production_image() {
 }
 
 active_image_revision() {
-  local service=$1 image=$2 containers container details image_id image_ref first_id='' revision
-  containers=$(docker ps --filter "label=com.docker.compose.project=hanbis-$active" --filter "label=com.docker.compose.service=$service" --format '{{.ID}}') || return 1
-  [[ $(printf '%s\n' "$containers" | grep -c .) == 2 ]] || fail "활성 $service 복제본 두 개를 확인할 수 없습니다. 최초 배포는 all을 선택하세요."
-  while IFS= read -r container; do
+  local service=$1 image=$2 replica container details image_id image_ref first_id='' revision
+  for replica in "$service" "$service-replica"; do
+    container=$(docker ps --filter "label=com.docker.compose.project=hanbis-$active" --filter "label=com.docker.compose.service=$replica" --format '{{.ID}}') || return 1
+    [[ $(printf '%s\n' "$container" | grep -c .) == 1 ]] || fail "활성 $replica 컨테이너를 확인할 수 없습니다. 최초 배포는 all을 선택하세요."
     details=$(docker inspect --format '{{.Image}} {{.Config.Image}}' "$container") || return 1
     read -r image_id image_ref <<< "$details"
     revision=$(image_revision "$image_id") || return 1
     [[ $revision =~ ^[a-f0-9]{40}$ && $image_ref == "$image:main-$revision" ]] || fail "활성 $service 이미지가 운영 이미지와 일치하지 않습니다."
     [[ -z $first_id || $image_id == "$first_id" ]] || fail "활성 $service 복제본의 이미지가 일치하지 않습니다."
     first_id=$image_id
-  done <<< "$containers"
+  done
   docker image tag "$first_id" "$image:main-$revision" >&2 || return 1
   printf '%s\n' "$revision"
 }
@@ -118,30 +126,27 @@ fi
 if [[ $component != api ]]; then
   pull_production_image "$WEB_IMAGE" "$web_revision"
 fi
-export DEPLOY_API_REVISION=$api_revision
-export DEPLOY_WEB_REVISION=$web_revision
-export DEPLOY_SLOT=$candidate
 export API_IMAGE_TAG=main-$api_revision
 export WEB_IMAGE_TAG=main-$web_revision
 
+api_image_id=$(docker image inspect --format '{{.Id}}' "$API_IMAGE:$API_IMAGE_TAG")
+web_image_id=$(docker image inspect --format '{{.Id}}' "$WEB_IMAGE:$WEB_IMAGE_TAG")
+
 shared=(docker compose --env-file "$env_file" -f "$repo_dir/compose.prod.yaml")
-"${shared[@]}" config --format json | python3 "$repo_dir/ops/check-prod-config.py"
+candidate_compose=(docker compose --env-file "$env_file" -p "hanbis-$candidate" -f "$repo_dir/ops/compose.blue-green.yaml")
+shared_config=$("${shared[@]}" config --format json)
+application_config=$("${candidate_compose[@]}" config --format json)
+python3 "$repo_dir/ops/check-prod-config.py" \
+  <(printf '%s\n' "$shared_config") <(printf '%s\n' "$application_config")
+unset shared_config application_config
 "${shared[@]}" up -d --no-recreate --wait --wait-timeout 180 postgres redis
 if [[ $component != web ]]; then
   "$repo_dir/ops/backup-db.sh" "$env_file" "$state_dir/backups/hanbis-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
 fi
 
-export SLOT_CONFIG_DIR=$state_dir/$candidate
-mkdir -p "$SLOT_CONFIG_DIR"
-install -m 755 "$repo_dir/ops/nginx/15-resolver.envsh" "$SLOT_CONFIG_DIR/15-resolver.envsh"
-install -m 644 "$repo_dir/ops/nginx/slot.conf.template" "$SLOT_CONFIG_DIR/slot.conf.template"
-slot=(docker compose --env-file "$env_file" -p "hanbis-$candidate" -f "$repo_dir/ops/compose.blue-green.yaml")
-"${slot[@]}" config --quiet
-"${slot[@]}" pull gateway
-
 replacement=$(mktemp "${nginx_config}.next.XXXXXX")
 cp -p "$nginx_config" "$replacement"
-upstream_config "$SLOT_PORT" > "$replacement"
+upstream_config "$port_base" > "$replacement"
 candidate_started=false
 committed=false
 
@@ -153,13 +158,13 @@ cleanup() {
       if restore_nginx; then
         echo '기존 Nginx upstream을 복구했습니다.' >&2
       else
-        echo 'Nginx 복구 실패: 두 배포 슬롯을 유지합니다.' >&2
+        echo 'Nginx 복구 실패: 두 Compose 프로젝트를 유지합니다.' >&2
         rm -f "$replacement"
         exit 1
       fi
     fi
     if [[ $candidate_started == true ]]; then
-      "${slot[@]}" stop gateway web api || true
+      "${candidate_compose[@]}" stop web web-replica api api-replica || true
     fi
   fi
   rm -f "$replacement"
@@ -170,40 +175,51 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ $component != web ]]; then
-  "${slot[@]}" run --rm --no-deps --pull never migrate
+  "${candidate_compose[@]}" run --rm --no-deps --pull never migrate
 fi
 candidate_started=true
-"${slot[@]}" up -d --wait --wait-timeout 180 --pull never --force-recreate api web gateway
+"${candidate_compose[@]}" up -d --wait --wait-timeout 180 --pull never --force-recreate api api-replica web web-replica
 
-check_http() {
-  local base=$1 path headers revision
-  for path in /health /; do
-    if [[ $path == /health ]]; then
-      revision=$api_revision
-    else
-      revision=$web_revision
-    fi
-    headers=$(curl --fail --silent --show-error --max-time 5 --dump-header - --output /dev/null "$base$path") || return 1
-    headers=$(printf '%s\n' "$headers" | tr -d '\r')
-    grep -Eq '^HTTP/[0-9.]+ 200( |$)' <<< "$headers" || return 1
-    grep -Fxi "X-Hanbis-Revision: $revision" <<< "$headers" >/dev/null || return 1
-    grep -Fxi "X-Hanbis-Slot: $candidate" <<< "$headers" >/dev/null || return 1
+http_headers() {
+  local url=$1 headers
+  headers=$(curl --fail --silent --show-error --max-time 5 --dump-header - --output /dev/null "$url") || return 1
+  headers=$(printf '%s\n' "$headers" | tr -d '\r')
+  grep -Eq '^HTTP/[0-9.]+ 200( |$)' <<< "$headers" || return 1
+  printf '%s\n' "$headers"
+}
+
+check_replicas() {
+  local service=$1 image_id=$2 target=$3 path=$4 port=$5
+  local replica container health address
+  for replica in "$service" "$service-replica"; do
+    container=$("${candidate_compose[@]}" ps -a -q "$replica") || return 1
+    [[ $(printf '%s\n' "$container" | grep -c .) == 1 ]] || return 1
+    health=$(docker inspect --format '{{.State.Running}} {{.State.Health.Status}} {{.RestartCount}} {{.Image}}' "$container") || return 1
+    [[ $health == "true healthy 0 $image_id" ]] || return 1
+    address=$(docker port "$container" "$target/tcp") || return 1
+    [[ $address == "127.0.0.1:$port" ]] || return 1
+    http_headers "http://$address$path" >/dev/null || return 1
+    port=$((port + 1))
   done
 }
 
 check_candidate() {
-  local containers container health
-  containers=$("${slot[@]}" ps -a -q api web gateway) || return 1
-  [[ $(printf '%s\n' "$containers" | grep -c .) == 5 ]] || return 1
-  while IFS= read -r container; do
-    health=$(docker inspect --format '{{.State.Running}} {{.State.Health.Status}} {{.RestartCount}}' "$container") || return 1
-    [[ $health == "true healthy 0" ]] || return 1
-  done <<< "$containers"
-  check_http "http://127.0.0.1:$SLOT_PORT"
+  check_replicas api "$api_image_id" 4000 /health "${api_ports[0]}" &&
+    check_replicas web "$web_image_id" 3000 / "${web_ports[0]}"
 }
 
-check_candidate || fail '후보 슬롯 헬스체크 실패'
-echo "$candidate 슬롯 헬스체크 성공. 60초간 안정화 상태를 확인합니다."
+check_proxy_route() {
+  local path=$1 first_port=$2 second_port=$3 headers
+  headers=$(http_headers "$probe_url$path") || return 1
+  grep -Fxi -e "X-Hanbis-Upstream: 127.0.0.1:$first_port" -e "X-Hanbis-Upstream: 127.0.0.1:$second_port" <<< "$headers" >/dev/null
+}
+
+check_proxy() {
+  check_proxy_route /health "${api_ports[@]}" && check_proxy_route / "${web_ports[@]}"
+}
+
+check_candidate || fail '새 Compose 프로젝트 헬스체크 실패'
+echo "$candidate 프로젝트 헬스체크 성공. 60초간 안정화 상태를 확인합니다."
 for ((elapsed=0; elapsed<60; elapsed+=5)); do
   sleep 5
   check_candidate || fail '안정화 중 헬스체크 실패'
@@ -216,10 +232,10 @@ mv -f "$replacement" "$nginx_config"
 sudo -n nginx -t
 sudo -n systemctl reload nginx
 for ((attempt=1; attempt<=12; attempt++)); do
-  if check_http "$probe_url"; then
+  if check_proxy; then
     committed=true
     rm -f "$pending"
-    echo "$candidate 슬롯으로 전환했습니다. 서버 SHA: $api_revision, 웹 SHA: $web_revision"
+    echo "$candidate 프로젝트로 전환했습니다. 서버 SHA: $api_revision, 웹 SHA: $web_revision"
     exit 0
   fi
   sleep 5

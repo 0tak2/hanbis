@@ -1,51 +1,90 @@
+x-api-image: &api-image ${API_IMAGE:-ghcr.io/0tak2/hanbis-api}:${API_IMAGE_TAG:-${IMAGE_TAG:?set IMAGE_TAG or API_IMAGE_TAG}}
+x-database: &database
+  DATABASE_URL: postgresql://hanbis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hanbis
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   migrate:
-    extends:
-      file: compose.application.yaml
-      service: migrate
+    image: *api-image
+    environment: *database
+    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
+    networks: [database]
+    logging: *logging
+    restart: "no"
 
-  api:
-    extends:
-      file: compose.application.yaml
-      service: api
-
-  web:
-    extends:
-      file: compose.application.yaml
-      service: web
-    depends_on:
-      api:
-        condition: service_healthy
-
-  gateway:
-    image: nginx:1.30.8-alpine
+  api: &api-service
+    image: *api-image
     environment:
-      DEPLOY_SLOT: ${DEPLOY_SLOT:?set DEPLOY_SLOT}
-      DEPLOY_API_REVISION: ${DEPLOY_API_REVISION:?set DEPLOY_API_REVISION}
-      DEPLOY_WEB_REVISION: ${DEPLOY_WEB_REVISION:?set DEPLOY_WEB_REVISION}
-      NGINX_ENVSUBST_FILTER: ^(DEPLOY_SLOT|DEPLOY_API_REVISION|DEPLOY_WEB_REVISION|NGINX_RESOLVER)$$
+      <<: *database
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+      NODE_ENV: production
+      PORT: "4000"
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?set ADMIN_API_KEY}
+      AUTH_ACCESS_TOKEN_SECRET: ${AUTH_ACCESS_TOKEN_SECRET:?set AUTH_ACCESS_TOKEN_SECRET}
+      AUTH_REFRESH_TOKEN_SECRET: ${AUTH_REFRESH_TOKEN_SECRET:?set AUTH_REFRESH_TOKEN_SECRET}
+      AUTH_ISSUER: ${AUTH_ISSUER:?set AUTH_ISSUER}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:?set AUTH_AUDIENCE}
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM: "${EMAIL_FROM:?set EMAIL_FROM}"
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET}
+      CDN_BASE_URL: ${CDN_BASE_URL:?set CDN_BASE_URL}
+      OG_FONT_FAMILY: Pretendard
+    command: ["node", "dist/main.js"]
     ports:
-      - "127.0.0.1:${SLOT_PORT:?set SLOT_PORT}:8080"
-    volumes:
-      - ${SLOT_CONFIG_DIR:?set SLOT_CONFIG_DIR}/15-resolver.envsh:/docker-entrypoint.d/15-resolver.envsh:ro,Z
-      - ${SLOT_CONFIG_DIR:?set SLOT_CONFIG_DIR}/slot.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+      - "127.0.0.1:${API_PORT:?set API_PORT}:4000"
+    networks:
+      application:
+        aliases: [api]
+      database:
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
+
+  api-replica:
+    <<: *api-service
+    ports:
+      - "127.0.0.1:${API_REPLICA_PORT:?set API_REPLICA_PORT}:4000"
+
+  web: &web-service
+    image: ${WEB_IMAGE:-ghcr.io/0tak2/hanbis-web}:${WEB_IMAGE_TAG:-${IMAGE_TAG:?set IMAGE_TAG or WEB_IMAGE_TAG}}
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:4000
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+    ports:
+      - "127.0.0.1:${WEB_PORT:?set WEB_PORT}:3000"
     networks: [application]
     depends_on:
       api:
         condition: service_healthy
-      web:
+      api-replica:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
-      interval: 5s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/opengraph-image').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
       timeout: 5s
+      start_period: 30s
       retries: 6
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
     restart: unless-stopped
+
+  web-replica:
+    <<: *web-service
+    ports:
+      - "127.0.0.1:${WEB_REPLICA_PORT:?set WEB_REPLICA_PORT}:3000"
 
 networks:
   application:
