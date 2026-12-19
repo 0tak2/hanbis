@@ -1,7 +1,5 @@
 # 식단 수집·검수·등록
 
-서버의 Compose·이미지 게시·백업·Bastion 접속은 [운영 배포 절차](deploy.md)를 참고하세요.
-
 매장별 원본 주소와 수집 방법은 [매장별 식단 수집 방법](menu-sources.md)에서 관리합니다. Codex는 `$hanbi-menu`, Claude Code는 `/hanbi-menu`로 공용 스킬을 호출합니다. 오전 9시 실행을 기준으로 하되 원본의 식단 날짜를 확인하고, 사용자가 요청한 과거 날짜도 그대로 등록합니다. 실행 예약은 별도 요청이 있을 때만 설정합니다.
 
 공용 스킬 원본은 [SKILL.md](skills/hanbi-menu/SKILL.md)입니다. `.codex/skills/hanbi-menu`, `.agents/skills/hanbi-menu`, `.claude/skills/hanbi-menu`는 모두 이 원본 디렉터리를 가리키는 상대 심볼릭 링크입니다.

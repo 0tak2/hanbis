@@ -137,7 +137,7 @@ curl --fail-with-body -X POST "$API_URL/api/v1/admin/users/purge" \
 
 인증 코드 자체는 저장하지 않고 목적, 이메일, 코드를 합친 값의 SHA-256 digest를 Redis에 보관합니다.
 
-Redis 연결은 인증 기능이 처음 사용할 때 지연 연결됩니다. 운영 Compose는 API 시작 전에 Redis healthcheck를 기다리지만 API의 `/health`는 PostgreSQL만 검사합니다. Redis가 실행 중이지 않으면 인증 흐름은 503으로 실패하고, DB health 응답만으로 Redis 상태를 판정할 수 없습니다. 설정과 운영 준비는 [운영 배포 절차](../../ops/deploy.md)를 따르세요.
+Redis 연결은 인증 기능이 처음 사용할 때 지연 연결됩니다. 운영 Compose는 API 시작 전에 Redis healthcheck를 기다리지만 API의 `/health`는 PostgreSQL만 검사합니다. Redis가 실행 중이지 않으면 인증 흐름은 503으로 실패하고, DB health 응답만으로 Redis 상태를 판정할 수 없습니다.
 
 ## 디렉터리
 
