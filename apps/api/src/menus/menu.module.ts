@@ -8,7 +8,7 @@ import { MenuService } from './menu.service.js';
 import { MenuController } from './menu.controller.js';
 import { MenuAdminController } from './menu-admin.controller.js';
 import { TodayMenuController } from './today-menu.controller.js';
-import { PrivateNoStoreMiddleware } from '../common/private-no-store.middleware.js';
+import { OptionalAuthNoStoreMiddleware } from '../common/private-no-store.middleware.js';
 import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 
 @Module({
@@ -18,6 +18,6 @@ import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 })
 export class MenuModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(PrivateNoStoreMiddleware).forRoutes(TodayMenuController);
+    consumer.apply(OptionalAuthNoStoreMiddleware).forRoutes(TodayMenuController);
   }
 }

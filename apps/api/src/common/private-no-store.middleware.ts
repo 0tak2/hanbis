@@ -10,3 +10,15 @@ export class PrivateNoStoreMiddleware implements NestMiddleware {
     next();
   }
 }
+
+@Injectable()
+export class OptionalAuthNoStoreMiddleware extends PrivateNoStoreMiddleware {
+  override use(request: Request, response: Response, next: NextFunction) {
+    response.vary('Authorization');
+    if (request.headers.authorization === undefined) {
+      next();
+      return;
+    }
+    super.use(request, response, next);
+  }
+}
