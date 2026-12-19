@@ -143,7 +143,7 @@ describe('사용자 인증 HTTP e2e', () => {
   async function clearState() {
     sentCodes.length = 0;
     emailSender.sendCode.mockClear();
-    await pool.query('TRUNCATE users RESTART IDENTITY');
+    await pool.query('TRUNCATE user_hanbi_likes, daily_menus, hanbis, users RESTART IDENTITY');
     await redisClient.flushDb();
   }
 
@@ -216,6 +216,39 @@ describe('사용자 인증 HTTP e2e', () => {
     await pool?.end();
     await postgres?.stop();
     await redis?.stop();
+  });
+
+  it('즐겨찾기를 본인만 등록하고 해제할 수 있으며 중복 요청은 멱등적이다', async () => {
+    const owner = await signup('likes-owner@example.com');
+    const other = await signup('likes-other@example.com');
+    const { rows: [hanbi] } = await pool.query("INSERT INTO hanbis(name) VALUES ('즐겨찾기 매장') RETURNING id");
+    const path = `/api/v1/users/${owner.body.user.id}/likes/hanbis/${hanbi.id}`;
+    const token = owner.body.tokens.accessToken;
+    expect((await request(path, 'POST')).status).toBe(401);
+    expect((await request(path, 'POST', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(path, 'POST', undefined, { token, requestOrigin: 'https://other.example.com' })).status).toBe(403);
+    expect((await request(path.replace(/\/[^/]+$/, '/999'), 'POST', undefined, { token })).status).toBe(404);
+    expect((await request(path.replace(/\/[^/]+$/, '/0'), 'POST', undefined, { token })).status).toBe(400);
+    const results = await Promise.all([request(path, 'POST', undefined, { token }), request(path, 'POST', undefined, { token })]);
+    expect(results.map(({ status }) => status)).toEqual([204, 204]);
+    expect(results[0].cacheControl).toContain('no-store');
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(1);
+    expect((await request(path, 'DELETE', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(path, 'DELETE', undefined, { token })).status).toBe(204);
+    expect((await request(path, 'DELETE', undefined, { token })).status).toBe(204);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(0);
+  });
+
+  it('즐겨찾기는 계정 탈퇴 중 유지되고 영구 삭제 때 함께 정리된다', async () => {
+    const owner = await signup('likes-purge@example.com');
+    const { rows: [hanbi] } = await pool.query("INSERT INTO hanbis(name) VALUES ('즐겨찾기 매장') RETURNING id");
+    const userPath = `/api/v1/users/${owner.body.user.id}`;
+    const token = owner.body.tokens.accessToken;
+    expect((await request(`${userPath}/likes/hanbis/${hanbi.id}`, 'POST', undefined, { token })).status).toBe(204);
+    expect((await request(userPath, 'DELETE', { currentPassword: '테스트Password!123' }, { token })).status).toBe(204);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(1);
+    expect((await request('/api/v1/admin/users/purge', 'POST', { withdrawnBefore: '2099-01-01T00:00:00.000Z' }, { admin: true })).status).toBe(200);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(0);
   });
 
   it('메일 주소를 정규화하고 salted PHC 해시와 JWT 쌍을 발급한다', async () => {
