@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { HanbiDto } from '../dto/hanbi';
 import type { MenuPageDto } from '../dto/menu';
 import { queryKeys } from '../lib/query-keys';
+import { browserApiUrl } from '../lib/browser-api';
 import { MenuEntry } from './menu-entry';
 import { Button } from '@astryxdesign/core/Button';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -24,7 +25,7 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
     staleTime: 60_000,
     queryFn: async ({ pageParam, signal }) => {
       const cursor = pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : '';
-      const response = await fetch(`/api/v1/hanbis/${hanbi.id}/menus${cursor}`, { signal });
+      const response = await fetch(browserApiUrl(`/api/v1/hanbis/${hanbi.id}/menus${cursor}`), { signal });
       if (!response.ok) throw new Error('식단 조회 실패');
       return response.json() as Promise<MenuPageDto>;
     },

@@ -43,7 +43,7 @@ pnpm install --frozen-lockfile
 docker compose -f compose.dev.yaml up -d --wait
 pnpm db:migrate
 pnpm db:seed
-API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
+API_INTERNAL_URL=http://127.0.0.1:4000 NEXT_PUBLIC_API_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 ```
 
 개발 Compose에는 PostgreSQL 17만 있으며 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩합니다. API·웹은 CLI로 각각 한 개씩 실행하고 소스 변경을 반영합니다. DB 비밀번호·포트를 바꾸면 `.env`의 `DATABASE_URL`도 맞추세요.
@@ -56,7 +56,7 @@ API_INTERNAL_URL=http://127.0.0.1:4000 SITE_URL=http://localhost:3000 pnpm dev
 - [API 서버](http://localhost:4000/api/v1/hanbis)
 - [상태 점검](http://localhost:4000/health)
 
-`SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에도 `API_INTERNAL_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 이 두 값만 설정하세요. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
+`SITE_URL`은 외부에 공개할 웹 주소으로 설정합니다. 로컬 개발 시 웹 환경에 서버 렌더링용 `API_INTERNAL_URL`, 브라우저용 `NEXT_PUBLIC_API_URL`, `SITE_URL`을 전달합니다. Next는 루트 `.env`를 자동으로 읽지 않으므로 환경 변수를 셸에 내보내거나 `apps/web/.env.local`에 설정하세요. 운영 빌드에서는 `NEXT_PUBLIC_API_URL`을 설정하지 않으며 브라우저 요청은 동일 origin의 Nginx를 통해 API에 도달합니다. `NEXT_PUBLIC_*` 관리자 키는 만들지 않습니다.
 
 ## 계정과 인증
 
