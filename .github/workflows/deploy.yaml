@@ -1,0 +1,51 @@
+name: 운영 수동 배포
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: 배포 대상 (api = 서버, web = 웹, all = 둘 다)
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - api
+          - web
+      image_tag:
+        description: latest 또는 main 이미지의 전체 커밋 SHA (main- 접두사 사용 가능)
+        type: string
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: hanbis-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == '0tak2/hanbis'
+    runs-on: [self-hosted, linux, hanbis-production]
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 운영 이미지 Blue-Green 배포
+        env:
+          DEPLOY_COMPONENT: ${{ inputs.component }}
+          DEPLOY_IMAGE_TAG: ${{ inputs.image_tag }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          bash ops/deploy.sh "$DEPLOY_IMAGE_TAG" "$DEPLOY_COMPONENT"
