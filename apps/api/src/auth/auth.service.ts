@@ -6,11 +6,18 @@ import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import type { UserRow } from '../database/schema.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { AuthEmailService } from './auth-email.service.js';
+import { AuthEmailTemplate } from './auth-email.templates.js';
 import { AuthPasswordService } from './auth-password.service.js';
 import { authSessionKey, AuthRedisStore, type AuthPurpose, type VerificationGrant } from './auth-redis.store.js';
 import { AuthTokenService } from './auth-token.service.js';
 
 const genericRequestMessage = '메일함을 확인해 주세요. 인증 메일이 도착하지 않으면 잠시 후 다시 요청해 주세요.';
+
+const emailTemplateByPurpose: Record<AuthPurpose, AuthEmailTemplate> = {
+  signup: AuthEmailTemplate.Signup,
+  'password-reset': AuthEmailTemplate.PasswordReset,
+  recovery: AuthEmailTemplate.Recovery,
+};
 
 @Injectable()
 export class AuthService {
@@ -71,7 +78,7 @@ export class AuthService {
         throw new ServiceUnavailableException('인증 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
       }
       try {
-        await this.authEmailService.sendCode(email, code, purpose);
+        await this.authEmailService.sendCode(email, code, emailTemplateByPurpose[purpose]);
       } catch {
       }
     }
