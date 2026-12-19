@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from 'redis';
@@ -26,50 +28,15 @@ export function authSessionKey(sessionId: string): string {
   return `auth:session:${sessionId}`;
 }
 
-const challengeVerificationScript = `
-local raw = redis.call('GET', KEYS[1])
-if not raw then return -1 end
-local challenge = cjson.decode(raw)
-if challenge.attempts >= 5 then redis.call('DEL', KEYS[1]); return -2 end
-if challenge.digest ~= ARGV[1] then
-  challenge.attempts = challenge.attempts + 1
-  redis.call('SET', KEYS[1], cjson.encode(challenge), 'KEEPTTL')
-  return 0
-end
-redis.call('DEL', KEYS[1])
-return raw
-`;
-
-const consumeGrantScript = `
-local raw = redis.call('GET', KEYS[1])
-if not raw then return false end
-local grant = cjson.decode(raw)
-if grant.purpose ~= ARGV[1] then return false end
-redis.call('DEL', KEYS[1])
-return raw
-`;
-
-const rotateSessionScript = `
-local raw = redis.call('GET', KEYS[1])
-if not raw then return 0 end
-local session = cjson.decode(raw)
-if session.refreshJti ~= ARGV[1] then
-  redis.call('DEL', KEYS[1])
-  return -1
-end
-session.refreshJti = ARGV[2]
-redis.call('SET', KEYS[1], cjson.encode(session), 'PXAT', session.expiresAt)
-return 1
-`;
-
-const incrementLimitScript = `
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-return count
-`;
-
 @Injectable()
 export class AuthRedisStore implements OnModuleDestroy {
+  private readonly scripts = {
+    incrementLimit: readFileSync(resolve(import.meta.dirname, 'lua/increment-limit.lua'), 'utf8'),
+    verifyChallenge: readFileSync(resolve(import.meta.dirname, 'lua/verify-challenge.lua'), 'utf8'),
+    consumeGrant: readFileSync(resolve(import.meta.dirname, 'lua/consume-grant.lua'), 'utf8'),
+    rotateSession: readFileSync(resolve(import.meta.dirname, 'lua/rotate-session.lua'), 'utf8'),
+  };
+
   private readonly client;
 
   private connecting: Promise<void> | null = null;
@@ -89,7 +56,8 @@ export class AuthRedisStore implements OnModuleDestroy {
   }
 
   async incrementLimit(key: string, ttlSeconds: number, limit: number): Promise<void> {
-    const count = Number(await this.eval(incrementLimitScript, key, [String(ttlSeconds)]));
+    // ./lua/increment-limit.lua
+    const count = Number(await this.eval(this.scripts.incrementLimit, key, [String(ttlSeconds)]));
     if (count > limit) {
       throw new Error('RATE_LIMIT');
     }
@@ -117,7 +85,8 @@ export class AuthRedisStore implements OnModuleDestroy {
     grant: VerificationGrant;
     ttlSeconds: number;
   }): Promise<'verified' | 'invalid' | 'expired' | 'locked'> {
-    const result = await this.eval(challengeVerificationScript, key, [digest]);
+    // ./lua/verify-challenge.lua
+    const result = await this.eval(this.scripts.verifyChallenge, key, [digest]);
     if (typeof result === 'string') {
       const { userId, securityStamp } = JSON.parse(result) as ChallengeBinding;
       const stored = await this.call(() => this.client.set(grantKey, JSON.stringify({ ...grant, userId, securityStamp }), {
@@ -139,7 +108,8 @@ export class AuthRedisStore implements OnModuleDestroy {
   }
 
   async consumeGrant(key: string, purpose: AuthPurpose): Promise<VerificationGrant | null> {
-    const raw = await this.eval(consumeGrantScript, key, [purpose]);
+    // ./lua/consume-grant.lua
+    const raw = await this.eval(this.scripts.consumeGrant, key, [purpose]);
     return typeof raw === 'string' ? JSON.parse(raw) as VerificationGrant : null;
   }
 
@@ -159,7 +129,8 @@ export class AuthRedisStore implements OnModuleDestroy {
   }
 
   async rotateSession(key: string, currentJti: string, nextJti: string): Promise<'rotated' | 'missing' | 'replayed'> {
-    const result = Number(await this.eval(rotateSessionScript, key, [currentJti, nextJti]));
+    // ./lua/rotate-session.lua
+    const result = Number(await this.eval(this.scripts.rotateSession, key, [currentJti, nextJti]));
     return result === 1 ? 'rotated' : result === -1 ? 'replayed' : 'missing';
   }
 
