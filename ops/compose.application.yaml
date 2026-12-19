@@ -1,4 +1,4 @@
-x-api-image: &api-image ${API_IMAGE:-ghcr.io/0tak2/hanbis-api}:${IMAGE_TAG:?set IMAGE_TAG to a production image tag}
+x-api-image: &api-image ${API_IMAGE:-ghcr.io/0tak2/hanbis-api}:${API_IMAGE_TAG:-${IMAGE_TAG:?set IMAGE_TAG or API_IMAGE_TAG}}
 x-database: &database
   DATABASE_URL: postgresql://hanbis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hanbis
 x-logging: &logging
@@ -50,7 +50,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${WEB_IMAGE:-ghcr.io/0tak2/hanbis-web}:${IMAGE_TAG:?set IMAGE_TAG to a production image tag}
+    image: ${WEB_IMAGE:-ghcr.io/0tak2/hanbis-web}:${WEB_IMAGE_TAG:-${IMAGE_TAG:?set IMAGE_TAG or WEB_IMAGE_TAG}}
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:4000

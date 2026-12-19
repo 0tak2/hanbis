@@ -13,12 +13,18 @@ upstream web_backend {
     keepalive 16;
 }
 
+map $uri $hanbis_revision {
+    default ${DEPLOY_WEB_REVISION};
+    /health ${DEPLOY_API_REVISION};
+    ~^/api(?:/|$) ${DEPLOY_API_REVISION};
+}
+
 server {
     listen 8080;
     server_tokens off;
     client_max_body_size 1m;
     add_header X-Hanbis-Slot ${DEPLOY_SLOT} always;
-    add_header X-Hanbis-Revision ${DEPLOY_REVISION} always;
+    add_header X-Hanbis-Revision $hanbis_revision always;
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";

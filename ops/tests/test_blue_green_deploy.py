@@ -9,6 +9,8 @@ from test_prod_config import valid_config
 
 REPO = Path(__file__).resolve().parents[2]
 REVISION = "1" * 40
+ACTIVE_API_REVISION = "2" * 40
+ACTIVE_WEB_REVISION = "3" * 40
 BLUE = "upstream hanbis_backend {\n    server 127.0.0.1:18080;\n}\n"
 GREEN = "upstream hanbis_backend {\n    server 127.0.0.1:18081;\n}\n"
 
@@ -26,12 +28,28 @@ with (state / "commands").open("a") as log:
     log.write(json.dumps([command, *args]) + "\\n")
 if command == "docker":
     if args[:2] == ["image", "inspect"]:
-        if mode == "latest-mismatch" and args[-1].endswith("web:latest"):
+        if args[-1] == "sha256:active-api":
             print("2" * 40)
+        elif args[-1] in ("sha256:active-web", "sha256:active-web-alternate"):
+            print("3" * 40)
+        elif args[-1].endswith(":latest"):
+            print(("2" if mode == "latest-mismatch" and args[-1].endswith("web:latest") else "1") * 40)
         else:
-            print("1" * 40)
+            print(args[-1].split(":main-")[-1])
+    elif args[0] == "ps":
+        service = next(arg.split("=")[-1] for arg in args if arg.startswith("label=com.docker.compose.service="))
+        if mode != "no-active-slot":
+            print(f"active-{service}1\\nactive-{service}2")
     elif args[0] == "inspect":
-        print("true healthy 0")
+        if args[-1].startswith("active-"):
+            service = args[-1][7:-1]
+            revision = ("2" if service == "api" else "3") * 40
+            image_id = f"sha256:active-{service}"
+            if mode == "active-mixed" and args[-1].endswith("2"):
+                image_id = f"sha256:active-{service}-alternate"
+            print(f"{image_id} ghcr.io/0tak2/hanbis-{service}:main-{revision}")
+        else:
+            print("true healthy 0")
     elif args[0] == "compose":
         if "--format" in args and "config" in args:
             print(Path(os.environ["TEST_CONFIG"]).read_text())
@@ -51,7 +69,10 @@ elif command == "curl":
         config = Path(os.environ["NGINX_CONFIG_PATH"]).read_text()
         if str(os.environ["SLOT_PORT"]) not in config:
             sys.exit(1)
-    print("HTTP/1.1 200 OK\\r\\nX-Hanbis-Revision: " + "1" * 40)
+    revision = os.environ["DEPLOY_API_REVISION" if url.endswith("/health") else "DEPLOY_WEB_REVISION"]
+    if mode == "web-revision-mismatch" and not url.endswith("/health"):
+        revision = os.environ["DEPLOY_API_REVISION"]
+    print("HTTP/1.1 200 OK\\r\\nX-Hanbis-Revision: " + revision)
     print("X-Hanbis-Slot: " + os.environ["DEPLOY_SLOT"] + "\\r\\n\\r\\n")
 elif command == "sleep":
     (state / "slept").touch()
@@ -91,9 +112,9 @@ class BlueGreenDeployTests(unittest.TestCase):
             "TEST_CONFIG": str(fixture),
         }
 
-    def deploy(self, tag=REVISION, mode="ok"):
+    def deploy(self, tag=REVISION, mode="ok", component="all"):
         return subprocess.run(
-            ["bash", str(REPO / "ops/deploy.sh"), tag], cwd=REPO,
+            ["bash", str(REPO / "ops/deploy.sh"), tag, component], cwd=REPO,
             env={**self.env, "TEST_MODE": mode}, capture_output=True, text=True,
             timeout=30,
         )
@@ -152,6 +173,48 @@ class BlueGreenDeployTests(unittest.TestCase):
         commands = self.commands()
         self.assertLess(commands.index(["sudo", "-n", "systemctl", "reload", "nginx"]),
                         commands.index(["docker", "pull", f"ghcr.io/0tak2/hanbis-api:main-{REVISION}"]))
+
+    def test_api_only_reuses_active_web_image_and_runs_migration(self):
+        result = self.deploy("latest", component="api")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.config.read_text(), GREEN)
+        commands = self.commands()
+        self.assertIn(["docker", "pull", "ghcr.io/0tak2/hanbis-api:latest"], commands)
+        self.assertIn(["docker", "image", "tag", "sha256:active-web", f"ghcr.io/0tak2/hanbis-web:main-{ACTIVE_WEB_REVISION}"], commands)
+        self.assertFalse(any(command[:2] == ["docker", "pull"] and "hanbis-web" in command[-1] for command in commands))
+        self.assertTrue(any("run" in command and "migrate" in command for command in commands))
+        self.assertIn(f"웹 SHA: {ACTIVE_WEB_REVISION}", result.stdout)
+
+    def test_web_only_reuses_active_api_without_migration(self):
+        self.config.write_text(GREEN)
+        result = self.deploy(component="web")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.config.read_text(), BLUE)
+        commands = self.commands()
+        self.assertIn(["docker", "image", "tag", "sha256:active-api", f"ghcr.io/0tak2/hanbis-api:main-{ACTIVE_API_REVISION}"], commands)
+        self.assertIn(["docker", "pull", f"ghcr.io/0tak2/hanbis-web:main-{REVISION}"], commands)
+        self.assertFalse(any(command[:2] == ["docker", "pull"] and "hanbis-api" in command[-1] for command in commands))
+        self.assertFalse(any("migrate" in command or "exec" in command for command in commands))
+        self.assertIn(f"서버 SHA: {ACTIVE_API_REVISION}", result.stdout)
+
+    def test_partial_deployment_requires_active_consistent_replicas(self):
+        for mode in ("no-active-slot", "active-mixed"):
+            with self.subTest(mode=mode):
+                result = self.deploy(mode=mode, component="api")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.config.read_text(), BLUE)
+                self.assertFalse(any("up" in command for command in self.commands()))
+
+    def test_partial_deployment_checks_each_service_revision(self):
+        result = self.deploy(mode="web-revision-mismatch", component="api")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.config.read_text(), BLUE)
+        self.assertFalse(any("reload" in command for command in self.commands()))
+
+    def test_invalid_component_is_rejected(self):
+        result = self.deploy(component="database")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.commands(), [])
 
     def test_dev_tag_is_rejected(self):
         result = self.deploy(f"dev-{REVISION}")
