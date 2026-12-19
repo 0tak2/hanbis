@@ -1,0 +1,53 @@
+services:
+  migrate:
+    extends:
+      file: compose.application.yaml
+      service: migrate
+
+  api:
+    extends:
+      file: compose.application.yaml
+      service: api
+
+  web:
+    extends:
+      file: compose.application.yaml
+      service: web
+    depends_on:
+      api:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:1.30.8-alpine
+    environment:
+      DEPLOY_SLOT: ${DEPLOY_SLOT:?set DEPLOY_SLOT}
+      DEPLOY_REVISION: ${DEPLOY_REVISION:?set DEPLOY_REVISION}
+      NGINX_ENVSUBST_FILTER: ^(DEPLOY_SLOT|DEPLOY_REVISION|NGINX_RESOLVER)$$
+    ports:
+      - "127.0.0.1:${SLOT_PORT:?set SLOT_PORT}:8080"
+    volumes:
+      - ${SLOT_CONFIG_DIR:?set SLOT_CONFIG_DIR}/15-resolver.envsh:/docker-entrypoint.d/15-resolver.envsh:ro,Z
+      - ${SLOT_CONFIG_DIR:?set SLOT_CONFIG_DIR}/slot.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+networks:
+  application:
+  database:
+    external: true
+    name: hanbis-prod_database

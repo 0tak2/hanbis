@@ -43,6 +43,19 @@ class ProdConfigTests(unittest.TestCase):
     def test_valid_production_config(self):
         module.validate(valid_config())
 
+    def test_loopback_and_main_image_tags_are_valid(self):
+        config = valid_config()
+        config["services"]["postgres"]["ports"][0]["host_ip"] = "127.0.0.1"
+        for service in ("api", "web"):
+            config["services"][service]["image"] = f"ghcr.io/0tak2/hanbis-{service}:main-" + "1" * 40
+        module.validate(config)
+
+    def test_dev_image_tag_is_rejected(self):
+        config = valid_config()
+        config["services"]["api"]["image"] = "ghcr.io/0tak2/hanbis-api:dev-" + "1" * 40
+        with self.assertRaisesRegex(ValueError, "IMAGE_TAG"):
+            module.validate(config)
+
     def test_redis_must_not_publish_a_host_port(self):
         config = valid_config()
         config["services"]["redis"]["ports"] = ["6379:6379"]

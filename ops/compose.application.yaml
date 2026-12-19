@@ -1,0 +1,67 @@
+x-api-image: &api-image ${API_IMAGE:-ghcr.io/0tak2/hanbis-api}:${IMAGE_TAG:?set IMAGE_TAG to a production image tag}
+x-database: &database
+  DATABASE_URL: postgresql://hanbis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hanbis
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  migrate:
+    image: *api-image
+    environment: *database
+    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
+    networks: [database]
+    logging: *logging
+    restart: "no"
+
+  api:
+    image: *api-image
+    environment:
+      <<: *database
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+      NODE_ENV: production
+      PORT: "4000"
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?set ADMIN_API_KEY}
+      AUTH_ACCESS_TOKEN_SECRET: ${AUTH_ACCESS_TOKEN_SECRET:?set AUTH_ACCESS_TOKEN_SECRET}
+      AUTH_REFRESH_TOKEN_SECRET: ${AUTH_REFRESH_TOKEN_SECRET:?set AUTH_REFRESH_TOKEN_SECRET}
+      AUTH_ISSUER: ${AUTH_ISSUER:?set AUTH_ISSUER}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:?set AUTH_AUDIENCE}
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM: "${EMAIL_FROM:?set EMAIL_FROM}"
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET}
+      CDN_BASE_URL: ${CDN_BASE_URL:?set CDN_BASE_URL}
+      OG_FONT_FAMILY: Pretendard
+    command: ["node", "dist/main.js"]
+    scale: 2
+    networks: [application, database]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/0tak2/hanbis-web}:${IMAGE_TAG:?set IMAGE_TAG to a production image tag}
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:4000
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+    scale: 2
+    networks: [application]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/opengraph-image').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+    logging: *logging
+    restart: unless-stopped
