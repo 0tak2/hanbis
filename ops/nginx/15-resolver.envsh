@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-NGINX_RESOLVER=$(awk '/^nameserver / { print $2; exit }' /etc/resolv.conf)
-test -n "$NGINX_RESOLVER"
-export NGINX_RESOLVER

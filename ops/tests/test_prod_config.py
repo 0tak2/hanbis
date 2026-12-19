@@ -1,3 +1,4 @@
+from copy import deepcopy
 import importlib.util
 from pathlib import Path
 import unittest
@@ -11,7 +12,7 @@ spec.loader.exec_module(module)
 def valid_config():
     redis_password = "d" * 64
     site_url = "https://hanbis.example.com"
-    return {
+    config = {
         "services": {
             "postgres": {
                 "ports": [{"host_ip": "10.0.0.10", "published": "5432"}],
@@ -20,6 +21,7 @@ def valid_config():
             "redis": {"environment": {"REDIS_PASSWORD": redis_password}},
             "api": {
                 "image": "ghcr.io/0tak2/hanbis-api:" + "1" * 40,
+                "ports": [{"host_ip": "127.0.0.1", "target": 4000, "published": "18100"}],
                 "environment": {
                     "NODE_ENV": "production",
                     "ADMIN_API_KEY": "b" * 64,
@@ -32,16 +34,45 @@ def valid_config():
             },
             "web": {
                 "image": "ghcr.io/0tak2/hanbis-web:" + "2" * 40,
+                "ports": [{"host_ip": "127.0.0.1", "target": 3000, "published": "18110"}],
                 "environment": {"SITE_URL": site_url},
             },
-            "gateway": {"environment": {"SITE_HOST": "hanbis.example.com"}},
         },
     }
+    for service, port in (("api", "18101"), ("web", "18111")):
+        replica = deepcopy(config["services"][service])
+        replica["ports"][0]["published"] = port
+        config["services"][f"{service}-replica"] = replica
+    return config
 
 
 class ProdConfigTests(unittest.TestCase):
     def test_valid_production_config(self):
         module.validate(valid_config())
+
+    def test_loopback_and_main_image_tags_are_valid(self):
+        config = valid_config()
+        config["services"]["postgres"]["ports"][0]["host_ip"] = "127.0.0.1"
+        for service in ("api", "api-replica", "web", "web-replica"):
+            config["services"][service]["image"] = f"ghcr.io/0tak2/hanbis-{service.removesuffix('-replica')}:main-" + "1" * 40
+        module.validate(config)
+
+    def test_application_ports_must_use_loopback_and_two_ports(self):
+        config = valid_config()
+        config["services"]["api"]["ports"][0]["host_ip"] = "0.0.0.0"
+        with self.assertRaisesRegex(ValueError, "루프백"):
+            module.validate(config)
+        config = valid_config()
+        config["services"]["web-replica"]["ports"][0]["published"] = "18112"
+        with self.assertRaisesRegex(ValueError, "두 복제본"):
+            module.validate(config)
+
+    def test_dev_image_tag_is_rejected(self):
+        config = valid_config()
+        config["services"]["api"]["image"] = "ghcr.io/0tak2/hanbis-api:dev-" + "1" * 40
+        config["services"]["api-replica"]["image"] = config["services"]["api"]["image"]
+        with self.assertRaisesRegex(ValueError, "IMAGE_TAG"):
+            module.validate(config)
 
     def test_redis_must_not_publish_a_host_port(self):
         config = valid_config()
@@ -84,7 +115,7 @@ class ProdConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "서로 달라야"):
             module.validate(config)
 
-    def test_site_url_must_match_gateway_and_web_host(self):
+    def test_site_url_must_match_web_host(self):
         config = valid_config()
         config["services"]["api"]["environment"]["SITE_URL"] = "https://other.example.com"
         with self.assertRaisesRegex(ValueError, "SITE_URL"):
