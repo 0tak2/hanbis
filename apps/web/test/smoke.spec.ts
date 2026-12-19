@@ -5,25 +5,42 @@ import type { DailyMenuDto } from '../src/dto/menu';
 
 const hanbi: HanbiDto = { id: '9007199254740993', name: '서울숲 한뷔', address: '서울특별시 성동구',
   latitude: null, longitude: null, businessDays: [1, 2, 3, 4, 5], businessHours: '11:00~14:00', isClosed: false };
+const otherHanbiId = '9007199254740994';
+const otherHanbi = { ...hanbi, id: otherHanbiId, name: '다른 한뷔' };
 const menu: DailyMenuDto = { id: '1', hanbiId: hanbi.id, mealDate: '2026-11-29', items: ['제육볶음', '김치찌개'],
   sourceUrl: 'https://example.com/menu', publishedAt: null, photoUrls: ['https://cdn.example.com/food-photos/1.png'],
   createdAt: '2026-11-29T00:00:00.000Z', updatedAt: '2026-11-29T00:00:00.000Z', ogImageUrl: null };
 const ogUrl = 'https://cdn.example.com/og/daily-menu.png';
 let server: Server;
 let failOg = false;
+let failNextPage = false;
+let cursorRequests = 0;
+let repeatNextCursor = false;
 
 test.beforeAll(async () => {
-  server = createServer((request, response) => {
+  server = createServer(async (request, response) => {
     const url = new URL(request.url!, 'http://localhost');
     const path = url.pathname;
     let value: unknown;
-    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu }] };
+    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu }, { ...otherHanbi, menu: { ...menu, hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] } }] };
     else if (path === `/api/v1/hanbis/${hanbi.id}`) value = hanbi;
-    else if (path === `/api/v1/hanbis/${hanbi.id}/menus` && !url.searchParams.has('date')) {
+    else if (path === `/api/v1/hanbis/${otherHanbiId}`) value = otherHanbi;
+    else if ((path === `/api/v1/hanbis/${hanbi.id}/menus` || path === `/api/v1/hanbis/${otherHanbiId}/menus`) && !url.searchParams.has('date')) {
       const next = url.searchParams.has('cursor');
-      value = { items: Array.from({ length: next ? 2 : 20 }, (_, index) => ({ ...menu,
-        id: String(index + (next ? 21 : 1)), mealDate: `2026-10-${String(22 - index - (next ? 20 : 0)).padStart(2, '0')}` })),
-      nextCursor: next ? null : 'next-page' };
+      if (path.includes(otherHanbiId)) value = { items: [{ ...menu, id: 'other-menu', hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] }], nextCursor: null };
+      else if (next) {
+        cursorRequests += 1;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (failNextPage) {
+          failNextPage = false;
+          response.statusCode = 503;
+          value = { message: '일시적인 오류' };
+        } else value = repeatNextCursor
+          ? { items: [{ ...menu, id: '20', mealDate: '2026-10-03' }, { ...menu, id: '21', mealDate: '2026-10-02' }], nextCursor: 'next-page' }
+          : { items: Array.from({ length: 2 }, (_, index) => ({ ...menu,
+            id: String(index + 21), mealDate: `2026-10-${String(2 - index).padStart(2, '0')}` })), nextCursor: null };
+      } else value = { items: Array.from({ length: 20 }, (_, index) => ({ ...menu,
+        id: String(index + 1), mealDate: `2026-10-${String(22 - index).padStart(2, '0')}` })), nextCursor: 'next-page' };
     } else if (path === `/api/v1/hanbis/${hanbi.id}/menus` && url.searchParams.get('date') === menu.mealDate) value = menu;
     else if (path === `/api/v1/hanbis/${hanbi.id}/menus/og` && url.searchParams.get('date') === menu.mealDate) {
       response.statusCode = failOg ? 503 : 200;
@@ -35,6 +52,38 @@ test.beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(4411, '127.0.0.1', resolve));
 });
 test.afterAll(async () => { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); });
+test.beforeEach(() => {
+  failOg = false;
+  failNextPage = false;
+  cursorRequests = 0;
+  repeatNextCursor = false;
+});
+
+test('식단 이력 페이지 오류 재시도와 중복 커서·항목을 처리하고 매장 변경 시 초기화한다', async ({ page }) => {
+  cursorRequests = 0;
+  failNextPage = true;
+  repeatNextCursor = true;
+  await page.goto(`/hanbis/${hanbi.id}`);
+  const moreButton = page.getByRole('button', { name: '이전 식단 더 보기' });
+  await moreButton.click();
+  await expect(page.getByText('이전 식단을 불러오지 못했어요. 다시 시도해 주세요.')).toBeVisible();
+  await expect(page.locator('article')).toHaveCount(20);
+  await moreButton.evaluate((element) => {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await expect(page.locator('article')).toHaveCount(21);
+  await expect(page.getByText('모아둔 식단을 모두 확인했어요.')).toBeVisible();
+  expect(cursorRequests).toBe(2);
+
+  await page.getByRole('link', { name: '오늘의 한뷔' }).click();
+  await expect(page.getByRole('heading', { name: '오늘, 한뷔 어때요?' })).toBeVisible();
+  await page.getByRole('link', { name: /다른 한뷔/ }).click({ force: true });
+  await expect(page).toHaveURL(new RegExp(`/hanbis/${otherHanbiId}$`));
+  await expect(page.getByText('다른 매장 메뉴').filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByText('제육볶음', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '다른 한뷔', exact: true })).toBeVisible();
+});
 
 for (const width of [375, 1280]) {
   test(`너비 ${width}px에서 홈·페이지 이동·일자별 상세를 표시한다`, async ({ page }) => {
