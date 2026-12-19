@@ -10,6 +10,7 @@ import type { TodayResponseDto } from '../hanbis/hanbi.dto.js';
 import { DailyMenuRepository } from './daily-menu.repository.js';
 import { TodayMenuJoinRepository } from './today-menu.join-repository.js';
 import type { DailyMenuDto, MenuInputDto, MenuPageDto } from './menu.dto.js';
+import { UserHanbiLikeRepository } from '../users/user-hanbi-like.repository.js';
 
 export function serializeMenu(row: MenuReadRow): DailyMenuDto {
   return { id: row.id.toString(), hanbiId: row.hanbiId.toString(), mealDate: row.mealDate,
@@ -28,12 +29,18 @@ export class MenuService {
     private readonly dailyMenuPhotoRepository: DailyMenuPhotoRepository,
     private readonly menuOgImageRepository: MenuOgImageRepository,
     private readonly todayMenuJoinRepository: TodayMenuJoinRepository,
+    private readonly likesRepository: UserHanbiLikeRepository,
   ) {
   }
 
-  async today(date: string): Promise<TodayResponseDto> {
-    return { date, hanbis: (await this.todayMenuJoinRepository.list(date, false)).map(({ hanbi, menu }) => ({
-      ...serializeHanbi(hanbi), menu: menu ? serializeMenu(menu) : null,
+  async today(date: string, userId?: bigint): Promise<TodayResponseDto> {
+    const [rows, likedIds] = await Promise.all([
+      this.todayMenuJoinRepository.list(date, false),
+      userId === undefined ? [] : this.likesRepository.listHanbiIds(userId),
+    ]);
+    const liked = new Set(likedIds);
+    return { date, hanbis: rows.map(({ hanbi, menu }) => ({
+      ...serializeHanbi(hanbi), menu: menu ? serializeMenu(menu) : null, isLiked: liked.has(hanbi.id),
     })) };
   }
 

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { HanbiModule } from '../hanbis/hanbi.module.js';
@@ -8,11 +8,16 @@ import { MenuService } from './menu.service.js';
 import { MenuController } from './menu.controller.js';
 import { MenuAdminController } from './menu-admin.controller.js';
 import { TodayMenuController } from './today-menu.controller.js';
+import { PrivateNoStoreMiddleware } from '../common/private-no-store.middleware.js';
+import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, HanbiModule, MenuPersistenceModule, OgPersistenceModule],
+  imports: [AuthModule, DatabaseModule, HanbiModule, MenuPersistenceModule, OgPersistenceModule, UsersPersistenceModule],
   providers: [MenuService],
   controllers: [MenuController, MenuAdminController, TodayMenuController],
 })
-export class MenuModule {
+export class MenuModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(PrivateNoStoreMiddleware).forRoutes(TodayMenuController);
+  }
 }
