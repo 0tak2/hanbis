@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { testApiOrigin } from "./api-cors";
+import { testApiOrigin, testWebOrigin } from "./api-cors";
 import { AuthApiServer, testEmailCode, type TestTokenPair } from "./auth-api-server";
 
 const authStorageKey = "hanbis.auth.v1";
@@ -75,6 +75,22 @@ async function requestSignupCode(page: Page, email: string) {
 async function completeNewPassword(page: Page, password = newPassword) {
   await field(page, "새 비밀번호").fill(password);
   await field(page, "새 비밀번호 확인").fill(password);
+}
+
+async function addPageSession(
+  page: Page,
+  email: string,
+  options: { withdrawn?: boolean } = {},
+) {
+  const user = api.addUser(
+    email,
+    defaultPassword,
+    email.split("@")[0],
+    options.withdrawn,
+  );
+  const pair = api.issuePair(user.id);
+  await storePair(page, pair);
+  return { user, pair };
 }
 
 function userPath(userId: string, suffix = "") {
@@ -229,6 +245,109 @@ test("탈퇴 계정 복구도 새 비밀번호로 로그인 pair를 발급한다
   expect(await context.cookies()).toEqual([]);
 });
 
+test("계정에서 닉네임·비밀번호를 바꾸고 탈퇴한다", async ({ page }) => {
+  const { user } = await addPageSession(page, "account@example.com");
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+
+  await field(page, "닉네임").fill("바꾼 사용자");
+  await page.getByRole("button", { name: "닉네임 저장" }).click();
+  await expect(page.getByText("닉네임을 변경했습니다.")).toBeVisible();
+  expect(
+    api.requests.filter(
+      (request) =>
+        request.method === "PATCH" && request.path === userPath(user.id),
+    ),
+  ).toHaveLength(1);
+
+  await field(page, "현재 비밀번호").fill(defaultPassword);
+  await field(page, "새 비밀번호").fill(newPassword);
+  await field(page, "새 비밀번호 확인").fill(newPassword);
+  await page.getByRole("button", { name: "비밀번호 변경" }).click();
+  await expect(
+    page.getByRole("heading", { name: "비밀번호를 변경했습니다" }),
+  ).toBeVisible();
+  expect(await storedPair(page)).toBeNull();
+  await page.getByRole("button", { name: "로그인으로 이동" }).click();
+  await fillLogin(page, "account@example.com", newPassword);
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+
+  await field(page, "탈퇴할 계정의 비밀번호").fill(newPassword);
+  await field(page, "계정 탈퇴에 동의합니다").check();
+  await page.getByRole("button", { name: "계정 탈퇴" }).click();
+  await expect(
+    page.getByRole("heading", { name: "계정 탈퇴가 완료되었습니다" }),
+  ).toBeVisible();
+  expect(await storedPair(page)).toBeNull();
+});
+
+test("A의 비밀번호 변경 응답이 늦게 와도 B 세션과 계정 화면을 보존한다", async ({
+  page,
+  context,
+}) => {
+  const first = api.addUser(
+    "password-a@example.com",
+    defaultPassword,
+    "첫 사용자",
+  );
+  const second = api.addUser(
+    "password-b@example.com",
+    defaultPassword,
+    "다른 사용자",
+  );
+  const firstPair = api.issuePair(first.id);
+  await storePair(page, firstPair);
+  await page.goto("/account");
+  await expect(field(page, "닉네임")).toHaveValue("첫 사용자");
+
+  const gate = api.holdNextRequest("POST", userPath(first.id, "/password"));
+  await field(page, "현재 비밀번호").fill(defaultPassword);
+  await field(page, "새 비밀번호").fill(newPassword);
+  await field(page, "새 비밀번호 확인").fill(newPassword);
+  await page.getByRole("button", { name: "비밀번호 변경" }).click();
+  await gate.entered;
+  await field(page, "탈퇴할 계정의 비밀번호").fill(defaultPassword);
+  await field(page, "계정 탈퇴에 동의합니다").check();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/login");
+  await fillLogin(secondTab, second.email);
+  await expect(secondTab).toHaveURL(/\/account$/);
+  const secondPair = await storedPair(secondTab);
+  expect(secondPair?.accessToken).not.toBe(firstPair.accessToken);
+  await expect.poll(() => storedPair(page)).toEqual(secondPair);
+
+  const passwordChangeResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === userPath(first.id, "/password") &&
+      response.request().method() === "POST" &&
+      response.status() === 204,
+  );
+  gate.release();
+  const response = await passwordChangeResponse;
+  await response.finished();
+  await expect(
+    page.getByRole("button", { name: "비밀번호 변경" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(field(page, "닉네임")).toHaveValue("다른 사용자");
+  await expect(field(page, "현재 비밀번호")).toHaveValue("");
+  await expect(field(page, "새 비밀번호")).toHaveValue("");
+  await expect(field(page, "새 비밀번호 확인")).toHaveValue("");
+  await expect(field(page, "탈퇴할 계정의 비밀번호")).toHaveValue("");
+  await expect(field(page, "계정 탈퇴에 동의합니다")).not.toBeChecked();
+  await expect(
+    page.getByRole("heading", { name: "비밀번호를 변경했습니다" }),
+  ).toHaveCount(0);
+  expect(await storedPair(page)).toEqual(secondPair);
+  expect(
+    api.requests.find(
+      (request) =>
+        request.method === "POST" && request.path === userPath(first.id, "/password"),
+    )?.authorization,
+  ).toBe(`Bearer ${firstPair.accessToken}`);
+});
+
 test("만료 access token은 한 번 refresh한 뒤 요청을 다시 보낸다", async ({
   page,
   context,
@@ -346,6 +465,49 @@ test("logout이 refresh 대기 중 완료되면 응답이 기존 pair를 복원�
   expect(await storedPair(page)).toBeNull();
 });
 
+test("계정이 바뀐 뒤 늦은 A 탭의 401 요청을 B 토큰으로 다시 보내지 않는다", async ({
+  page,
+  context,
+}) => {
+  const first = api.addUser("first@example.com", defaultPassword, "첫 사용자");
+  const second = api.addUser(
+    "second@example.com",
+    defaultPassword,
+    "다른 사용자",
+  );
+  const firstPair = api.issuePair(first.id);
+  await storePair(page, firstPair);
+  await page.goto("/account");
+  await expect(field(page, "닉네임")).toHaveValue("첫 사용자");
+  const gate = api.holdNextResponse("PATCH", userPath(first.id), 401);
+  await field(page, "닉네임").fill("A의 늦은 변경");
+  await page.getByRole("button", { name: "닉네임 저장" }).click();
+  await gate.entered;
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/login");
+  await fillLogin(secondTab, second.email);
+  await expect(secondTab).toHaveURL(/\/account$/);
+  const secondPair = await storedPair(secondTab);
+  expect(secondPair?.accessToken).not.toBe(firstPair.accessToken);
+  gate.release();
+
+  await expect(field(page, "닉네임")).toHaveValue("다른 사용자");
+  await expect
+    .poll(() =>
+      api.requests.filter(
+        (request) =>
+          request.method === "PATCH" && request.path === userPath(first.id),
+      ),
+    )
+    .toHaveLength(1);
+  expect(
+    api.requests.find((request) => request.method === "PATCH")?.authorization,
+  ).toBe(`Bearer ${firstPair.accessToken}`);
+  expect(await storedPair(page)).toEqual(secondPair);
+  expect(api.userByIdForTest(second.id)?.nickname).toBe("다른 사용자");
+});
+
 test("인증 화면과 계정 화면은 모바일·데스크톱에서 hydration 오류나 가로 넘침 없이 보인다", async ({
   page,
 }, testInfo) => {
@@ -369,6 +531,9 @@ test("인증 화면과 계정 화면은 모바일·데스크톱에서 hydration 
       await expect(
         page.getByRole("heading", { name: route.heading }),
       ).toBeVisible();
+      if (route.path === "/account") {
+        await expect(field(page, "닉네임")).toBeVisible();
+      }
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth,
@@ -412,4 +577,26 @@ test("재전송 제한은 실제 경과 시간을 기준으로 해제한다", as
   await expect(page.getByRole("button", { name: /초 뒤 다시 보내기/ })).toBeDisabled();
   await page.clock.fastForward(61_000);
   await expect(page.getByRole("button", { name: "인증 코드 다시 보내기" })).toBeEnabled();
+});
+
+test("프로필 재조회 중 편집한 닉네임을 유지한다", async ({ page }) => {
+  const { user } = await addPageSession(page, "draft@example.com");
+  await page.goto("/account");
+  await expect(field(page, "닉네임")).toHaveValue(user.nickname);
+  await field(page, "닉네임").fill("편집 중");
+  const path = userPath(user.id);
+  await page.route(testApiOrigin + path, (route) => route.request().method() === "OPTIONS" ? route.continue() : route.fulfill({
+    headers: { "Access-Control-Allow-Origin": testWebOrigin },
+    json: { ...user, email: "updated-draft@example.com", nickname: "서버 변경" },
+  }));
+  const response = page.waitForResponse((result) => new URL(result.url()).pathname === path && result.request().method() === "GET");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await (await response).finished();
+  await expect(page.getByText("updated-draft@example.com")).toBeVisible();
+  await expect(field(page, "닉네임")).toHaveValue("편집 중");
 });
