@@ -9,7 +9,8 @@ colors:
   store-unavailable: '#F5F5F3'
   ink: '#161916'
   secondary-ink: '#555B51'
-  accent: '#456449'
+  accent: '#D8A742'
+  accent-text: '#6E4F19'
   paprika: '#AD3C29'
   mustard: '#B6852A'
   border: '#E3E4E0'
@@ -55,8 +56,8 @@ Imagine a warm, round-bellied uncle who takes his meals seriously. He is friendl
 
 ![hanbi visual direction](docs/design-moodboard.png)
 
-- **Light and materials.** Think of a clean Korean lunch counter in bright midday light, stainless-steel serving trays, white tiles, vegetables, rice, and a modest green accent. Food photography carries natural warmth and texture. The surrounding interface stays crisp and nearly white, free of a yellow cast or paper texture.
-- **Color.** Quiet neutral fields establish structure. Leaf green gives available meals a gentle tinted surface. A thin paprika edge marks the header, while paprika red and mustard appear sparingly in meaningful states. A saturated area needs a clear purpose, and food itself supplies most of the color.
+- **Light and materials.** Think of a clean Korean lunch counter in bright midday light, stainless-steel serving trays, white tiles, vegetables, rice, and a modest golden-yellow accent. Food photography carries natural warmth and texture. The surrounding interface stays crisp and nearly white, free of a yellow cast or paper texture.
+- **Color.** Quiet neutral fields establish structure. Leaf green gives available meals a gentle tinted surface. Golden mustard is the primary interactive accent, with a deeper mustard shade for links and focus rings. A thin paprika edge marks the header. A saturated area needs a clear purpose, and food itself supplies most of the color.
 - **Composition.** Align content to a wide editorial grid. Use simple borders, calm negative space, compact navigation, and a large clear title. Cards should be substantial enough to read at a glance. Avoid promotional hero sections, elaborate decoration, and repeated labels.
 - **Character.** The emoji 🤤 is the mark alongside the lowercase product name. The uncle illustration is an internal persona study. It informs the tone of the product rather than occupying user-facing space.
 - **Photography.** Show the actual meal when its photo is available. Preserve a natural crop and useful detail. For text-only records, present the menu clearly and use the available-meal card surface. A missing photo must never suggest a missing meal.
@@ -104,11 +105,13 @@ Use these roles in UI code. The theme resolves each role to light and dark color
 | Border | Neutral 200 | Neutral 700 | Dividers and boundaries |
 | Strong border | Neutral 400 | Neutral 500 | Emphasized boundaries |
 | Brand | Paprika 600 | Paprika 400 | The slim header accent |
-| Accent | Leaf 600 | Leaf 300 | Action, selected value, focus, key date |
-| Accent muted | Leaf 100 | Leaf 800 | Subtle selected treatment |
-| On accent | Neutral 0 | Leaf 950 | Text over a strong accent |
+| Accent | Mustard 400 | Mustard 300 | Primary action fill and selected value |
+| Accent text | Mustard 700 | Mustard 300 | Links, icons, key date, and focus outline |
+| Accent muted | Mustard 100 | Mustard 800 | Subtle selected treatment |
+| On accent | Mustard 950 | Mustard 950 | Dark text over the yellow fill |
 | Success | Leaf 700 | Leaf 300 | Successful operation |
 | Success surface | Leaf 100 | Leaf 900 | Success message |
+| On success | Neutral 0 | Leaf 950 | Text over a strong success fill |
 | Warning | Mustard 700 | Mustard 300 | Warning text |
 | Warning surface | Mustard 100 | Mustard 900 | Warning message |
 | Error | Paprika 700 | Paprika 300 | Error or destructive action |

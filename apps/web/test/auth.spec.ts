@@ -214,7 +214,9 @@ test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 
   const user = api.addUser("known@example.com");
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/login");
+  await expect(page.getByRole("button", { name: "로그인" })).toHaveCSS("background-color", "rgb(216, 167, 66)");
   await page.getByRole("button", { name: "로그인" }).click();
   await expect(
     page.getByText("이메일을 입력해 주세요.", { exact: true }),

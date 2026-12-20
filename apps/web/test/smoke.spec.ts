@@ -104,6 +104,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('link', { name: '한비 홈' })).toHaveText('🤤 hanbi');
     await expect(page.getByText('직장인의 든든한 점심')).toHaveCount(0);
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(252, 252, 251)');
+    await expect(page.getByText('2026년 11월 29일 일요일', { exact: true })).toHaveCSS('color', 'rgb(110, 79, 25)');
     await expect(page.locator('[data-variant=green]').first()).toHaveCSS('background-color', 'rgb(240, 244, 238)');
     await expect(page.locator('[data-variant=gray]').first()).toHaveCSS('background-color', 'rgb(245, 245, 243)');
     await expect(page.getByText('오늘 식단 미등록')).toBeVisible();
