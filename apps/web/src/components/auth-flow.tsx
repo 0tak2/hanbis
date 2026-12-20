@@ -13,6 +13,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
+import { layout } from '../design-system/tokens';
 import { authApi, ApiResponseError, authErrorMessage } from '../lib/auth-api';
 import { saveTokenPair } from '../lib/auth-session';
 import { validateNicknameLength, validatePasswordLength } from '../lib/auth-form-validation';
@@ -207,8 +208,8 @@ function ResendCodeButton({ resendAt, isPending, isDisabled, onClick }: {
 
 function AuthFrame({ title, description, error, children }: { title: string; description: string; error?: string | null; children: React.ReactNode }) {
   return <Center axis="horizontal" padding={4}>
-    <VStack width="100%" maxWidth={480} gap={4}>
-      <Card width="100%" padding={6}>
+    <VStack width="100%" maxWidth={layout.formWidth} gap={4}>
+      <Card width="100%" variant="muted" padding={6}>
         <VStack gap={5}>
           <VStack gap={2}>
             <Heading level={1}>{title}</Heading>

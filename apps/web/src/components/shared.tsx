@@ -14,9 +14,8 @@ import { useAuthSession } from '../lib/auth-queries';
 
 export function Brand() {
   return <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
-    <Link href="/" weight="bold" size="xl" color="primary">hanbis</Link>
+    <Link href="/" aria-label="한비 홈" weight="bold" size="2xl" color="primary">🤤 hanbi</Link>
     <HStack gap={4} vAlign="center" wrap="wrap">
-      <Text color="secondary">직장인의 든든한 점심</Text>
       <AuthActions />
     </HStack>
   </HStack>;
