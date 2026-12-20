@@ -9,10 +9,11 @@ import { UsersService } from './users.service.js';
 import { HanbiModule } from '../hanbis/hanbi.module.js';
 import { UserHanbiLikesController } from './user-hanbi-likes.controller.js';
 import { UserHanbiLikesService } from './user-hanbi-likes.service.js';
+import { UserHanbiLikesJoinRepository } from './user-hanbi-likes.join-repository.js';
 
 @Module({
   imports: [AuthModule, DatabaseModule, UsersPersistenceModule, HanbiModule],
-  providers: [UsersService, UserHanbiLikesService],
+  providers: [UsersService, UserHanbiLikesService, UserHanbiLikesJoinRepository],
   controllers: [UsersController, UsersAdminController, UserHanbiLikesController],
 })
 export class UsersModule implements NestModule {
