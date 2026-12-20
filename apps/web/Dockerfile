@@ -8,6 +8,7 @@ COPY packages/contracts/package.json packages/contracts/package.json
 RUN pnpm install --frozen-lockfile --filter @hanbis/web...
 COPY tsconfig.base.json ./
 COPY packages/contracts packages/contracts
+COPY apps/api/assets/fonts apps/api/assets/fonts
 COPY apps/web apps/web
 ENV API_INTERNAL_URL=http://api:4000
 RUN pnpm --filter @hanbis/web build

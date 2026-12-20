@@ -8,7 +8,8 @@ const hanbi: HanbiDto = { id: '9007199254740993', name: '서울숲 한뷔', addr
   latitude: null, longitude: null, businessDays: [1, 2, 3, 4, 5], businessHours: '11:00~14:00', isClosed: false };
 const otherHanbiId = '9007199254740994';
 const otherHanbi = { ...hanbi, id: otherHanbiId, name: '다른 한뷔' };
-const menu: DailyMenuDto = { id: '1', hanbiId: hanbi.id, mealDate: '2026-11-29', items: ['제육볶음', '김치찌개'],
+const missingHanbi = { ...hanbi, id: '9007199254740995', name: '미등록 매장' };
+const menu: DailyMenuDto = { id: '1', hanbiId: hanbi.id, mealDate: '2026-11-29', items: ['제육볶음', '김치찌개', '잡채', '계란말이', '감자조림', '콩나물무침', '깍두기'],
   sourceUrl: 'https://example.com/menu', publishedAt: null, photoUrls: ['https://cdn.example.com/food-photos/1.png'],
   createdAt: '2026-11-29T00:00:00.000Z', updatedAt: '2026-11-29T00:00:00.000Z', ogImageUrl: null };
 const ogUrl = 'https://cdn.example.com/og/daily-menu.png';
@@ -24,7 +25,7 @@ test.beforeAll(async () => {
     const url = new URL(request.url!, 'http://localhost');
     const path = url.pathname;
     let value: unknown;
-    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu, isLiked: false }, { ...otherHanbi, menu: { ...menu, hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] }, isLiked: false }] };
+    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu, isLiked: false }, { ...otherHanbi, menu: { ...menu, hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] }, isLiked: false }, { ...missingHanbi, menu: null, isLiked: false }] };
     else if (path === `/api/v1/hanbis/${hanbi.id}`) value = hanbi;
     else if (path === `/api/v1/hanbis/${otherHanbiId}`) value = otherHanbi;
     else if ((path === `/api/v1/hanbis/${hanbi.id}/menus` || path === `/api/v1/hanbis/${otherHanbiId}/menus`) && !url.searchParams.has('date')) {
@@ -91,6 +92,7 @@ test('식단 이력 페이지 오류 재시도와 중복 커서·항목을 처�
 for (const width of [375, 1280]) {
   test(`너비 ${width}px에서 홈·페이지 이동·일자별 상세를 표시한다`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
+    await page.emulateMedia({ colorScheme: 'light' });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('https://cdn.example.com/**', (route) => route.fulfill({ contentType: 'image/png',
@@ -98,6 +100,14 @@ for (const width of [375, 1280]) {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: '오늘의 식단' })).toBeVisible();
     await expect(page.getByText('제육볶음')).toBeVisible();
+    await expect(page.getByText('깍두기', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '한비 홈' })).toHaveText('🤤 hanbi');
+    await expect(page.getByText('직장인의 든든한 점심')).toHaveCount(0);
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(252, 252, 251)');
+    await expect(page.getByText('2026년 11월 29일 일요일', { exact: true })).toHaveCSS('color', 'rgb(110, 79, 25)');
+    await expect(page.locator('[data-variant=green]').first()).toHaveCSS('background-color', 'rgb(240, 244, 238)');
+    await expect(page.locator('[data-variant=gray]').first()).toHaveCSS('background-color', 'rgb(245, 245, 243)');
+    await expect(page.getByText('오늘 식단 미등록')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto(`/hanbis/${hanbi.id}`);
     await page.getByRole('button', { name: '이전 식단 더 보기' }).click();

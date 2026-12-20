@@ -116,7 +116,7 @@ test("내 계정 즐겨찾기는 자동으로 다음 페이지를 조회하고 �
   api.setHanbiLikes(user.id, hanbis.map(({ id }) => id));
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "즐겨찾는 한식뷔페" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "즐겨찾는 매장" })).toBeVisible();
   await expect(page.getByText("오늘의 제육볶음")).toBeVisible();
   await expect(page.getByText("폐업한 매장")).toBeVisible();
   await expect(page.getByRole("heading", { name: "매장 23", exact: true })).toHaveCount(0);
@@ -152,7 +152,7 @@ test("메인은 최근 즐겨찾기 최대 다섯 개를 표시하고 전체 식
   api.setHanbis(hanbis);
   api.setHanbiLikes(user.id, hanbis.slice(0, 6).map(({ id }) => id));
   await page.goto("/");
-  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const recent = page.getByRole("region", { name: "즐겨찾는 매장" });
   const all = page.getByRole("region", { name: "전체 매장 식단" });
   await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
   await expect(all.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
@@ -188,7 +188,7 @@ test("이전 계정의 늦은 즐겨찾기 응답은 새 계정의 별표와 목
   await storePair(page, firstPair);
   await page.goto("/");
   const all = page.getByRole("region", { name: "전체 매장 식단" });
-  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const recent = page.getByRole("region", { name: "즐겨찾는 매장" });
   const path = userPath(first.id, `/likes/hanbis/${hanbis[0].id}`);
   const gate = api.holdNextRequest("POST", path);
   await all.getByRole("button", { name: "매장 1 즐겨찾기 등록" }).click();
@@ -214,7 +214,9 @@ test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 
   const user = api.addUser("known@example.com");
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/login");
+  await expect(page.getByRole("button", { name: "로그인" })).toHaveCSS("background-color", "rgb(216, 167, 66)");
   await page.getByRole("button", { name: "로그인" }).click();
   await expect(
     page.getByText("이메일을 입력해 주세요.", { exact: true }),

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { Heading } from '@astryxdesign/core/Heading';
-import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { Link } from '@astryxdesign/core/Link';
 import { VStack } from '@astryxdesign/core/VStack';
-import { Brand, HanbiProfile } from '../../../../../components/shared';
+import { HanbiProfile } from '../../../../../components/shared';
+import { SiteLayout } from '../../../../../components/site-layout';
 import { formatDate } from '../../../../../lib/date';
 import { MenuEntry } from '../../../../../components/menu-entry';
 import type { HanbiDto } from '../../../../../dto/hanbi';
@@ -34,15 +34,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function DailyMenuPage({ params }: Props) {
   const { id, hanbi, menu } = await load(params);
-  return <Layout height="auto" contentWidth={960}
-    header={<LayoutHeader hasDivider padding={4}><Brand /></LayoutHeader>}
-    content={<LayoutContent role="main" padding={6}>
-      <VStack gap={6}>
-        <Link href={`/hanbis/${id}`}>{hanbi.name} 식단 이력</Link>
-        <Heading level={1}>{hanbi.name}</Heading>
+  return <SiteLayout reading>
+    <VStack gap={6}>
+      <Link href={`/hanbis/${id}`}>{hanbi.name} 식단 이력</Link>
+      <Heading level={1}>{hanbi.name}</Heading>
+      <MenuEntry menu={menu} name={hanbi.name} isDetail />
+      <VStack gap={3}>
+        <Heading level={2}>매장 정보</Heading>
         <HanbiProfile hanbi={hanbi} />
-        <MenuEntry menu={menu} name={hanbi.name} isDetail />
       </VStack>
-    </LayoutContent>}
-  />;
+    </VStack>
+  </SiteLayout>;
 }

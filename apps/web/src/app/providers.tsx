@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ComponentProps } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
-import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+import { hanbisTheme } from '../design-system/hanbis';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getAuthSessionSnapshot, getTokenFamily, subscribeAuthSession } from '../lib/auth-session';
 import { queryKeys } from '../lib/query-keys';
@@ -33,5 +33,5 @@ function getQueryClient() {
 function NavigationLink(props: ComponentProps<typeof Link>) { return <Link {...props} prefetch={false} />; }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  return <QueryClientProvider client={getQueryClient()}><Theme theme={neutralTheme}><LinkProvider component={NavigationLink}>{children}</LinkProvider></Theme></QueryClientProvider>;
+  return <QueryClientProvider client={getQueryClient()}><Theme theme={hanbisTheme}><LinkProvider component={NavigationLink}>{children}</LinkProvider></Theme></QueryClientProvider>;
 }

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "theme:build": "astryx theme build src/design-system/hanbis-theme.ts -o src/design-system/hanbis.css",
+    "theme:check": "astryx theme build src/design-system/hanbis-theme.ts -o src/design-system/hanbis.css --check"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

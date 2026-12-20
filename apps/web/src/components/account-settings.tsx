@@ -19,6 +19,7 @@ import { queryKeys } from '../lib/query-keys';
 import { useAuthSession, useCurrentUser } from '../lib/auth-queries';
 import { validateNicknameLength, validatePasswordLength } from '../lib/auth-form-validation';
 import { AccountLoading } from './account-overview';
+import { layout } from '../design-system/tokens';
 
 type ProfileFields = { nickname: string };
 type PasswordFields = { currentPassword: string; newPassword: string; confirmPassword: string };
@@ -100,7 +101,7 @@ function SessionAccountSettings({ pair, ready, section }: ReturnType<typeof useA
 
   if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch} />;
 
-  return <VStack gap={6} padding={6}>
+  return <VStack width="100%" maxWidth={layout.formWidth} gap={6} padding={4}>
     <VStack gap={2}>
       <Link href="/account/settings">계정 관리로 돌아가기</Link>
       <Heading level={1}>{sectionTitles[section]}</Heading>
