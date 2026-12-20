@@ -31,7 +31,6 @@ export const colors = {
   secondaryInk: [palette.neutral[600], palette.neutral[300]],
   border: [palette.neutral[200], palette.neutral[700]],
   strongBorder: [palette.neutral[400], palette.neutral[500]],
-  brand: [palette.paprika[600], palette.paprika[400]],
   accent: [palette.mustard[400], palette.mustard[300]],
   accentText: [palette.mustard[700], palette.mustard[300]],
   accentMuted: [palette.mustard[100], palette.mustard[800]],

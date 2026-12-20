@@ -102,6 +102,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByText('제육볶음')).toBeVisible();
     await expect(page.getByText('깍두기', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: '한비 홈' })).toHaveText('🤤 hanbi');
+    await expect(page.locator('.astryx-layout-header')).toHaveCSS('border-top-width', '0px');
     await expect(page.getByText('직장인의 든든한 점심')).toHaveCount(0);
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(252, 252, 251)');
     await expect(page.getByText('2026년 11월 29일 일요일', { exact: true })).toHaveCSS('color', 'rgb(110, 79, 25)');

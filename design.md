@@ -57,7 +57,7 @@ Imagine a warm, round-bellied uncle who takes his meals seriously. He is friendl
 ![hanbi visual direction](docs/design-moodboard.png)
 
 - **Light and materials.** Think of a clean Korean lunch counter in bright midday light, stainless-steel serving trays, white tiles, vegetables, rice, and a modest golden-yellow accent. Food photography carries natural warmth and texture. The surrounding interface stays crisp and nearly white, free of a yellow cast or paper texture.
-- **Color.** Quiet neutral fields establish structure. Leaf green gives available meals a gentle tinted surface. Golden mustard is the primary interactive accent, with a deeper mustard shade for links and focus rings. A thin paprika edge marks the header. A saturated area needs a clear purpose, and food itself supplies most of the color.
+- **Color.** Quiet neutral fields establish structure. Leaf green gives available meals a gentle tinted surface. Golden mustard is the primary interactive accent, with a deeper mustard shade for links and focus rings. A saturated area needs a clear purpose, and food itself supplies most of the color.
 - **Composition.** Align content to a wide editorial grid. Use simple borders, calm negative space, compact navigation, and a large clear title. Cards should be substantial enough to read at a glance. Avoid promotional hero sections, elaborate decoration, and repeated labels.
 - **Character.** The emoji 🤤 is the mark alongside the lowercase product name. The uncle illustration is an internal persona study. It informs the tone of the product rather than occupying user-facing space.
 - **Photography.** Show the actual meal when its photo is available. Preserve a natural crop and useful detail. For text-only records, present the menu clearly and use the available-meal card surface. A missing photo must never suggest a missing meal.
@@ -104,7 +104,6 @@ Use these roles in UI code. The theme resolves each role to light and dark color
 | Secondary ink | Neutral 600 | Neutral 300 | Address, metadata, supplementary information |
 | Border | Neutral 200 | Neutral 700 | Dividers and boundaries |
 | Strong border | Neutral 400 | Neutral 500 | Emphasized boundaries |
-| Brand | Paprika 600 | Paprika 400 | The slim header accent |
 | Accent | Mustard 400 | Mustard 300 | Primary action fill and selected value |
 | Accent text | Mustard 700 | Mustard 300 | Links, icons, key date, and focus outline |
 | Accent muted | Mustard 100 | Mustard 800 | Subtle selected treatment |
@@ -147,7 +146,7 @@ Use the theme spacing scale. A 4–8 px gap joins related labels, 12–16 px sep
 
 | Component | Surface and text | Interaction |
 | --- | --- | --- |
-| Header | White surface, slim paprika edge, dark bold wordmark paired with 🤤 | Home link at start, account actions at end |
+| Header | White surface, dark bold wordmark paired with 🤤 | Home link at start, account actions at end |
 | Store card with meal | Leaf 50 in light mode; dark ink; secondary address | Entire card opens store history; favorite button operates independently |
 | Store card without meal or closed | Neutral 100 in light mode with explicit status text | Opens the existing history |
 | Meal details | Leaf-tinted dish panel; real photos and dark reading text | Open enlarged photos and access source / sharing links after meal content |

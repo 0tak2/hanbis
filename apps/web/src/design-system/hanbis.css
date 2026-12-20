@@ -595,7 +595,6 @@
 
   .astryx-layout-header {
     background-color: var(--color-background-surface);
-    border-block-start: var(--spacing-1) solid light-dark(#AD3C29, #C9705D);
   }
 
   .astryx-text[data-color="primary"] { color: var(--color-text-primary); }

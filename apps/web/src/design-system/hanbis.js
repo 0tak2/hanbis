@@ -484,8 +484,7 @@ export const hanbisTheme = {
     },
     "layout-header": {
       "base": {
-        "backgroundColor": "var(--color-background-surface)",
-        "borderBlockStart": "var(--spacing-1) solid light-dark(#AD3C29, #C9705D)"
+        "backgroundColor": "var(--color-background-surface)"
       }
     }
   },
