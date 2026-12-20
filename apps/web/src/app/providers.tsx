@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { hanbisTheme } from '../design-system/hanbis';
+import { SkeletonTheme } from 'react-loading-skeleton';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getAuthSessionSnapshot, getTokenFamily, subscribeAuthSession } from '../lib/auth-session';
 import { queryKeys } from '../lib/query-keys';
@@ -33,5 +34,5 @@ function getQueryClient() {
 function NavigationLink(props: ComponentProps<typeof Link>) { return <Link {...props} prefetch={false} />; }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  return <QueryClientProvider client={getQueryClient()}><Theme theme={hanbisTheme}><LinkProvider component={NavigationLink}>{children}</LinkProvider></Theme></QueryClientProvider>;
+  return <QueryClientProvider client={getQueryClient()}><Theme theme={hanbisTheme}><LinkProvider component={NavigationLink}><SkeletonTheme baseColor="var(--color-border)" highlightColor="var(--color-background-muted)">{children}</SkeletonTheme></LinkProvider></Theme></QueryClientProvider>;
 }

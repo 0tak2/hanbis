@@ -7,6 +7,8 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
+import { Icon } from '@astryxdesign/core/Icon';
+import { ArrowRight } from 'lucide-react';
 import { VStack } from '@astryxdesign/core/VStack';
 
 export function HanbiMenuCard({ hanbi, action, headingLevel = 2 }: { hanbi: HanbiToday; action?: ReactNode; headingLevel?: 2 | 3 }) {
@@ -34,7 +36,7 @@ export function HanbiMenuCard({ hanbi, action, headingLevel = 2 }: { hanbi: Hanb
       </VStack>}
       <HStack hAlign="between" vAlign="center">
         <Text type="supporting" color="secondary">날짜별 식단 보기</Text>
-        <Text color="accent" aria-hidden="true">→</Text>
+        <Icon icon={ArrowRight} color="yellow" />
       </HStack>
     </VStack>
   </ClickableCard>;
