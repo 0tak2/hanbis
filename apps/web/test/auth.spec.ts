@@ -124,6 +124,7 @@ test("내 계정 즐겨찾기는 자동으로 다음 페이지를 조회하고 �
   const gate = api.holdNextResponse("GET", path, 503);
   await page.getByRole("button", { name: "즐겨찾기 더 보기" }).scrollIntoViewIfNeeded();
   await gate.entered;
+  await expect(page.getByRole("status", { name: "다음 즐겨찾기를 불러오는 중입니다." })).toBeVisible();
   gate.release();
   await expect(page.getByText("다음 즐겨찾기를 불러오지 못했어요.")).toBeVisible();
   await page.getByRole("button", { name: "다음 즐겨찾기 다시 시도" }).click();
@@ -151,9 +152,16 @@ test("메인은 최근 즐겨찾기 최대 다섯 개를 표시하고 전체 식
   const hanbis = favoriteHanbis(7);
   api.setHanbis(hanbis);
   api.setHanbiLikes(user.id, hanbis.slice(0, 6).map(({ id }) => id));
+  const recentGate = api.holdNextRequest("GET", userPath(user.id, "/likes/hanbis"));
   await page.goto("/");
   const recent = page.getByRole("region", { name: "즐겨찾는 매장" });
   const all = page.getByRole("region", { name: "전체 매장 식단" });
+  await recentGate.entered;
+  const loading = recent.getByRole("status", { name: "즐겨찾기를 불러오는 중입니다." });
+  await expect(loading).toBeVisible();
+  await expect(loading.locator(".react-loading-skeleton").first()).toBeVisible();
+  recentGate.release();
+  await expect(loading).toHaveCount(0);
   await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
   await expect(all.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
   await expect(recent.getByText("오늘의 제육볶음")).toBeVisible();

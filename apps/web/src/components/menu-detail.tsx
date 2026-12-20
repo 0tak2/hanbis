@@ -14,6 +14,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HanbiProfile } from './shared';
 import { SiteLayout } from './site-layout';
+import { MenuEntrySkeleton } from './loading-skeletons';
 
 export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuPageDto }) {
   const initialPageSignature = `${initial.items.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|')}:${initial.nextCursor ?? ''}`;
@@ -55,6 +56,7 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
         {index > 0 && <Divider />}
         <MenuEntry menu={menu} name={hanbi.name} />
       </VStack>)}
+      {history.isFetchingNextPage && <MenuEntrySkeleton />}
       <VStack gap={3} hAlign="center">
         {history.isFetchNextPageError && <Text>이전 식단을 불러오지 못했어요. 다시 시도해 주세요.</Text>}
         {history.hasNextPage && <Button label="이전 식단 더 보기" onClick={() => history.fetchNextPage({ cancelRefetch: false })} isLoading={history.isFetchingNextPage} />}

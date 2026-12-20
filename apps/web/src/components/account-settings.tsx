@@ -99,7 +99,7 @@ function SessionAccountSettings({ pair, ready, section }: ReturnType<typeof useA
 
   if (ready && !pair && !changePassword.isPending && !withdraw.isPending) redirect('/login');
 
-  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch} />;
+  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch} formFields={section === 'password' ? 3 : 1} />;
 
   return <VStack width="100%" maxWidth={layout.formWidth} gap={6} padding={4}>
     <VStack gap={2}>

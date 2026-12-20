@@ -1,5 +1,6 @@
 @import '@astryxdesign/core/reset.css';
 @import '@astryxdesign/core/astryx.css';
+@import 'react-loading-skeleton/dist/skeleton.css';
 @import '../design-system/hanbis.css';
 
 body {
