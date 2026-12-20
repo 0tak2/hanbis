@@ -1,4 +1,4 @@
-import { bigint, bigserial, boolean, date, doublePrecision, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const hanbis = pgTable('hanbis', {
   id: bigserial('id', { mode: 'bigint' }).primaryKey(),
@@ -67,3 +67,13 @@ export const users = pgTable('users', {
 }, (table) => [uniqueIndex('users_email_unique').on(table.email)]);
 
 export type UserRow = typeof users.$inferSelect;
+
+export const userHanbiLikes = pgTable('user_hanbi_likes', {
+  id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+  userId: bigint('user_id', { mode: 'bigint' }).notNull(),
+  hanbiId: bigint('hanbi_id', { mode: 'bigint' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('user_hanbi_likes_user_hanbi_unique').on(table.userId, table.hanbiId),
+  index('user_hanbi_likes_user_id_index').on(table.userId, table.id),
+]);

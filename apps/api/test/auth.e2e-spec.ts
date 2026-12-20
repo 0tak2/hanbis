@@ -26,6 +26,8 @@ import { decodeJwt, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
 import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
 import { UsersService } from '../src/users/users.service.js';
+import { koreaDate } from '../src/time.js';
+import type { HanbiLikePage, TodayResponse } from '@hanbis/contracts/hanbi';
 
 type EmailPurpose = 'signup' | 'password-reset' | 'recovery';
 type SentCode = { email: string; code: string; purpose: EmailPurpose };
@@ -143,7 +145,7 @@ describe('사용자 인증 HTTP e2e', () => {
   async function clearState() {
     sentCodes.length = 0;
     emailSender.sendCode.mockClear();
-    await pool.query('TRUNCATE users RESTART IDENTITY');
+    await pool.query('TRUNCATE user_hanbi_likes, daily_menus, hanbis, users RESTART IDENTITY');
     await redisClient.flushDb();
   }
 
@@ -216,6 +218,82 @@ describe('사용자 인증 HTTP e2e', () => {
     await pool?.end();
     await postgres?.stop();
     await redis?.stop();
+  });
+
+  it('즐겨찾기를 본인만 등록하고 해제할 수 있으며 중복 요청은 멱등적이다', async () => {
+    const owner = await signup('likes-owner@example.com');
+    const other = await signup('likes-other@example.com');
+    const { rows: [hanbi] } = await pool.query("INSERT INTO hanbis(name) VALUES ('즐겨찾기 매장') RETURNING id");
+    const path = `/api/v1/users/${owner.body.user.id}/likes/hanbis/${hanbi.id}`;
+    const token = owner.body.tokens.accessToken;
+    expect((await request(path, 'POST')).status).toBe(401);
+    expect((await request(path, 'POST', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(path, 'POST', undefined, { token, requestOrigin: 'https://other.example.com' })).status).toBe(403);
+    expect((await request(path.replace(/\/[^/]+$/, '/999'), 'POST', undefined, { token })).status).toBe(404);
+    expect((await request(path.replace(/\/[^/]+$/, '/0'), 'POST', undefined, { token })).status).toBe(400);
+    const results = await Promise.all([request(path, 'POST', undefined, { token }), request(path, 'POST', undefined, { token })]);
+    expect(results.map(({ status }) => status)).toEqual([204, 204]);
+    expect(results[0].cacheControl).toContain('no-store');
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(1);
+    expect((await request(path, 'DELETE', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(path, 'DELETE', undefined, { token })).status).toBe(204);
+    expect((await request(path, 'DELETE', undefined, { token })).status).toBe(204);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(0);
+  });
+
+  it('즐겨찾기는 계정 탈퇴 중 유지되고 영구 삭제 때 함께 정리된다', async () => {
+    const owner = await signup('likes-purge@example.com');
+    const { rows: [hanbi] } = await pool.query("INSERT INTO hanbis(name) VALUES ('즐겨찾기 매장') RETURNING id");
+    const userPath = `/api/v1/users/${owner.body.user.id}`;
+    const token = owner.body.tokens.accessToken;
+    expect((await request(`${userPath}/likes/hanbis/${hanbi.id}`, 'POST', undefined, { token })).status).toBe(204);
+    expect((await request(userPath, 'DELETE', { currentPassword: '테스트Password!123' }, { token })).status).toBe(204);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(1);
+    expect((await request('/api/v1/admin/users/purge', 'POST', { withdrawnBefore: '2099-01-01T00:00:00.000Z' }, { admin: true })).status).toBe(200);
+    expect((await pool.query('SELECT * FROM user_hanbi_likes')).rows).toHaveLength(0);
+  });
+
+  it('즐겨찾기 목록은 본인 매장만 최근 등록순으로 오늘 식단과 함께 조회한다', async () => {
+    const owner = await signup('likes-page@example.com');
+    const other = await signup('likes-page-other@example.com');
+    const { rows: [first, second, third] } = await pool.query("INSERT INTO hanbis(name, is_closed) VALUES ('첫 매장', false), ('둘째 매장', true), ('셋째 매장', false) RETURNING id");
+    const date = koreaDate();
+    await pool.query("INSERT INTO daily_menus(hanbi_id, meal_date, source_url) VALUES ($1, $2, 'https://example.com/today'), ($3, $2::date - 1, 'https://example.com/yesterday')",
+      [first.id, date, second.id]);
+    const path = `/api/v1/users/${owner.body.user.id}/likes/hanbis`;
+    const token = owner.body.tokens.accessToken;
+    for (const hanbi of [first, second]) {
+      expect((await request(`${path}/${hanbi.id}`, 'POST', undefined, { token })).status).toBe(204);
+    }
+    expect((await request(`/api/v1/users/${other.body.user.id}/likes/hanbis/${third.id}`, 'POST', undefined, { token: other.body.tokens.accessToken })).status).toBe(204);
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, 'GET', undefined, { token: other.body.tokens.accessToken })).status).toBe(403);
+    expect((await request(`${path}?cursor=invalid`, 'GET', undefined, { token })).status).toBe(400);
+    expect((await request(`${path}?limit=51`, 'GET', undefined, { token })).status).toBe(400);
+    const page = await request<HanbiLikePage>(`${path}?limit=1`, 'GET', undefined, { token });
+    expect(page.body.items).toMatchObject([{ id: second.id, isClosed: true, menu: null }]);
+    expect(page.body.nextCursor).toBeTruthy();
+    expect(page.cacheControl).toContain('no-store');
+    const next = await request<HanbiLikePage>(`${path}?limit=1&cursor=${page.body.nextCursor}`, 'GET', undefined, { token });
+    expect(next.body.items).toMatchObject([{ id: first.id, menu: { mealDate: date } }]);
+    expect(next.body.nextCursor).toBeNull();
+  });
+
+  it('오늘 식단은 인증된 사용자별로 즐겨찾기 상태를 반환한다', async () => {
+    const owner = await signup('today-owner@example.com');
+    const other = await signup('today-other@example.com');
+    const { rows: [first, second] } = await pool.query("INSERT INTO hanbis(name) VALUES ('A매장'), ('B매장') RETURNING id");
+    const token = owner.body.tokens.accessToken;
+    expect((await request(`/api/v1/users/${owner.body.user.id}/likes/hanbis/${first.id}`, 'POST', undefined, { token })).status).toBe(204);
+    const path = '/api/v1/hanbis';
+    const liked = await request<TodayResponse>(path, 'GET', undefined, { token });
+    expect(liked.body.hanbis).toMatchObject([{ id: first.id, isLiked: true }, { id: second.id, isLiked: false }]);
+    expect(liked.cacheControl).toContain('no-store');
+    for (const otherToken of [undefined, other.body.tokens.accessToken]) {
+      const result = await request<TodayResponse>(path, 'GET', undefined, { token: otherToken });
+      expect(result.body.hanbis.map(({ isLiked }) => isLiked)).toEqual([false, false]);
+    }
+    expect((await request(path, 'GET', undefined, { token: 'invalid' })).status).toBe(401);
   });
 
   it('메일 주소를 정규화하고 salted PHC 해시와 JWT 쌍을 발급한다', async () => {

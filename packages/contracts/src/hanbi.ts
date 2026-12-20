@@ -19,7 +19,16 @@ export interface HanbiToday extends Hanbi {
   menu: DailyMenu | null;
 }
 
+export interface HanbiTodayWithLike extends HanbiToday {
+  isLiked: boolean;
+}
+
 export interface TodayResponse {
   date: string;
-  hanbis: HanbiToday[];
+  hanbis: HanbiTodayWithLike[];
+}
+
+export interface HanbiLikePage {
+  items: HanbiToday[];
+  nextCursor: string | null;
 }

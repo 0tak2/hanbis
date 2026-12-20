@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { testApiOrigin, testWebOrigin } from "./api-cors";
 import { AuthApiServer, testEmailCode, type TestTokenPair } from "./auth-api-server";
+import type { HanbiToday } from "@hanbis/contracts/hanbi";
 
 const authStorageKey = "hanbis.auth.v1";
 const defaultPassword = "HanbisPassword!123";
@@ -97,6 +98,115 @@ function userPath(userId: string, suffix = "") {
   return `/api/v1/users/${encodeURIComponent(userId)}${suffix}`;
 }
 
+function favoriteHanbis(count: number): HanbiToday[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = String(index + 100);
+    return { id, name: `매장 ${index + 1}`, address: null, latitude: null, longitude: null,
+      businessDays: null, businessHours: null, isClosed: index === 1,
+      menu: index === 0 ? { id, hanbiId: id, mealDate: "2026-12-12", items: ["오늘의 제육볶음"],
+        sourceUrl: "https://example.com/menu", publishedAt: null, photoUrls: [],
+        createdAt: "2026-12-12T00:00:00.000Z", updatedAt: "2026-12-12T00:00:00.000Z", ogImageUrl: null } : null };
+  });
+}
+
+test("내 계정 즐겨찾기는 자동으로 다음 페이지를 조회하고 별표로 해제할 수 있다", async ({ page }) => {
+  const { user } = await addPageSession(page, "favorites@example.com");
+  const hanbis = favoriteHanbis(23);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(user.id, hanbis.map(({ id }) => id));
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "즐겨찾는 한식뷔페" })).toBeVisible();
+  await expect(page.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(page.getByText("폐업한 매장")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "매장 23", exact: true })).toHaveCount(0);
+  const path = userPath(user.id, "/likes/hanbis");
+  const gate = api.holdNextResponse("GET", path, 503);
+  await page.getByRole("button", { name: "즐겨찾기 더 보기" }).scrollIntoViewIfNeeded();
+  await gate.entered;
+  gate.release();
+  await expect(page.getByText("다음 즐겨찾기를 불러오지 못했어요.")).toBeVisible();
+  await page.getByRole("button", { name: "다음 즐겨찾기 다시 시도" }).click();
+  await expect(page.getByRole("heading", { name: "매장 23", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(23);
+  await page.getByRole("button", { name: "매장 1 즐겨찾기 해제", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/account$/);
+  expect(api.requests.filter((record) => record.method === "DELETE" && record.path === `${path}/100`)).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("비로그인 사용자는 메인 즐겨찾기 안내에서 식단 카드의 별표를 눌러 로그인한다", async ({ page }) => {
+  api.setHanbis(favoriteHanbis(1));
+  await page.goto("/");
+  await expect(page.getByText("로그인하면 즐겨찾기를 이용할 수 있어요.")).toBeVisible();
+  await expect(page.getByText("오늘의 제육볶음")).toBeVisible();
+  await page.getByRole("button", { name: "매장 1 즐겨찾기 등록" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(api.requests.filter(({ path }) => path.includes("/likes/hanbis"))).toHaveLength(0);
+});
+
+test("메인은 최근 즐겨찾기 최대 다섯 개를 표시하고 전체 식단과 별표 상태를 동기화한다", async ({ page }) => {
+  const { user } = await addPageSession(page, "home-favorites@example.com");
+  const hanbis = favoriteHanbis(7);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(user.id, hanbis.slice(0, 6).map(({ id }) => id));
+  await page.goto("/");
+  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const all = page.getByRole("region", { name: "전체 매장 식단" });
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
+  await expect(all.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
+  await expect(recent.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(all.getByText("오늘의 제육볶음")).toBeVisible();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 해제" })).toHaveAttribute("aria-pressed", "true");
+  const path = userPath(user.id, "/likes/hanbis");
+  const gate = api.holdNextRequest("DELETE", `${path}/100`);
+  await recent.getByRole("button", { name: "매장 1 즐겨찾기 해제" }).click();
+  await gate.entered;
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 해제" })).toBeDisabled();
+  gate.release();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 등록" })).toHaveAttribute("aria-pressed", "false");
+  await expect(recent.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(recent.getByRole("heading", { name: "매장 6", exact: true })).toBeVisible();
+  await all.getByRole("button", { name: "매장 7 즐겨찾기 등록" }).click();
+  await expect(recent.getByRole("heading", { level: 3 }).first()).toHaveText("매장 7");
+  await expect(all.getByRole("button", { name: "매장 7 즐겨찾기 해제" })).toBeVisible();
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(5);
+  await expect(page).toHaveURL(/\/$/);
+  await recent.getByRole("link", { name: "더보기" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(6);
+});
+
+test("이전 계정의 늦은 즐겨찾기 응답은 새 계정의 별표와 목록을 바꾸지 않는다", async ({ page, context }) => {
+  const first = api.addUser("favorites-first@example.com");
+  const second = api.addUser("favorites-second@example.com");
+  const hanbis = favoriteHanbis(3);
+  api.setHanbis(hanbis);
+  api.setHanbiLikes(second.id, [hanbis[2].id]);
+  const firstPair = api.issuePair(first.id);
+  await storePair(page, firstPair);
+  await page.goto("/");
+  const all = page.getByRole("region", { name: "전체 매장 식단" });
+  const recent = page.getByRole("region", { name: "즐겨찾는 한식뷔페" });
+  const path = userPath(first.id, `/likes/hanbis/${hanbis[0].id}`);
+  const gate = api.holdNextRequest("POST", path);
+  await all.getByRole("button", { name: "매장 1 즐겨찾기 등록" }).click();
+  await gate.entered;
+  const secondTab = await context.newPage();
+  await secondTab.goto("/login");
+  await fillLogin(secondTab, second.email);
+  await expect(secondTab).toHaveURL(/\/account$/);
+  await expect(recent.getByRole("heading", { name: "매장 3", exact: true })).toBeVisible();
+  const response = page.waitForResponse((result) => new URL(result.url()).pathname === path && result.request().method() === "POST");
+  gate.release();
+  await (await response).finished();
+  await expect(all.getByRole("button", { name: "매장 1 즐겨찾기 등록" })).toBeEnabled();
+  await expect(recent.getByRole("heading", { name: "매장 1", exact: true })).toHaveCount(0);
+  await expect(recent.getByRole("link", { name: /식단 이력 보기/ })).toHaveCount(1);
+  expect(await storedPair(page)).toEqual(await storedPair(secondTab));
+});
+
 test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 Bearer 요청에 쓴다", async ({
   page,
   context,
@@ -118,7 +228,7 @@ test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 
 
   await fillLogin(page, user.email);
   await expect(page).toHaveURL(/\/account$/);
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
   const pair = await storedPair(page);
   expect(pair).toMatchObject({
     accessToken: expect.any(String),
@@ -146,10 +256,10 @@ test("로그인 입력을 검증하고 token pair를 한 항목으로 저장해 
 
   await page.reload();
   await expect(page).toHaveURL(/\/account$/);
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
   await page.goto("/");
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
   expect(await storedPair(page)).toEqual(pair);
   expect(pageErrors).toEqual([]);
 });
@@ -248,8 +358,12 @@ test("탈퇴 계정 복구도 새 비밀번호로 로그인 pair를 발급한다
 test("계정에서 닉네임·비밀번호를 바꾸고 탈퇴한다", async ({ page }) => {
   const { user } = await addPageSession(page, "account@example.com");
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
 
+  await page.getByRole("link", { name: "계정 관리", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "계정 관리" })).toBeVisible();
+  await page.getByRole("link", { name: "닉네임 변경" }).click();
+  await expect(page).toHaveURL(/\/account\/settings\/nickname$/);
   await field(page, "닉네임").fill("바꾼 사용자");
   await page.getByRole("button", { name: "닉네임 저장" }).click();
   await expect(page.getByText("닉네임을 변경했습니다.")).toBeVisible();
@@ -260,6 +374,9 @@ test("계정에서 닉네임·비밀번호를 바꾸고 탈퇴한다", async ({ 
     ),
   ).toHaveLength(1);
 
+  await page.getByRole("link", { name: "계정 관리로 돌아가기" }).click();
+  await page.getByRole("link", { name: "비밀번호 변경" }).click();
+  await expect(page).toHaveURL(/\/account\/settings\/password$/);
   await field(page, "현재 비밀번호").fill(defaultPassword);
   await field(page, "새 비밀번호").fill(newPassword);
   await field(page, "새 비밀번호 확인").fill(newPassword);
@@ -270,8 +387,11 @@ test("계정에서 닉네임·비밀번호를 바꾸고 탈퇴한다", async ({ 
   expect(await storedPair(page)).toBeNull();
   await page.getByRole("button", { name: "로그인으로 이동" }).click();
   await fillLogin(page, "account@example.com", newPassword);
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
 
+  await page.getByRole("link", { name: "계정 관리", exact: true }).click();
+  await page.getByRole("link", { name: "계정 탈퇴" }).click();
+  await expect(page).toHaveURL(/\/account\/settings\/withdraw$/);
   await field(page, "탈퇴할 계정의 비밀번호").fill(newPassword);
   await field(page, "계정 탈퇴에 동의합니다").check();
   await page.getByRole("button", { name: "계정 탈퇴" }).click();
@@ -297,8 +417,8 @@ test("A의 비밀번호 변경 응답이 늦게 와도 B 세션과 계정 화면
   );
   const firstPair = api.issuePair(first.id);
   await storePair(page, firstPair);
-  await page.goto("/account");
-  await expect(field(page, "닉네임")).toHaveValue("첫 사용자");
+  await page.goto("/account/settings/password");
+  await expect(page.getByText(first.email)).toBeVisible();
 
   const gate = api.holdNextRequest("POST", userPath(first.id, "/password"));
   await field(page, "현재 비밀번호").fill(defaultPassword);
@@ -306,8 +426,6 @@ test("A의 비밀번호 변경 응답이 늦게 와도 B 세션과 계정 화면
   await field(page, "새 비밀번호 확인").fill(newPassword);
   await page.getByRole("button", { name: "비밀번호 변경" }).click();
   await gate.entered;
-  await field(page, "탈퇴할 계정의 비밀번호").fill(defaultPassword);
-  await field(page, "계정 탈퇴에 동의합니다").check();
 
   const secondTab = await context.newPage();
   await secondTab.goto("/login");
@@ -329,13 +447,11 @@ test("A의 비밀번호 변경 응답이 늦게 와도 B 세션과 계정 화면
   await expect(
     page.getByRole("button", { name: "비밀번호 변경" }),
   ).toBeEnabled();
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
-  await expect(field(page, "닉네임")).toHaveValue("다른 사용자");
+  await expect(page.getByRole("heading", { name: "비밀번호 변경" })).toBeVisible();
+  await expect(page.getByText(second.email)).toBeVisible();
   await expect(field(page, "현재 비밀번호")).toHaveValue("");
   await expect(field(page, "새 비밀번호")).toHaveValue("");
   await expect(field(page, "새 비밀번호 확인")).toHaveValue("");
-  await expect(field(page, "탈퇴할 계정의 비밀번호")).toHaveValue("");
-  await expect(field(page, "계정 탈퇴에 동의합니다")).not.toBeChecked();
   await expect(
     page.getByRole("heading", { name: "비밀번호를 변경했습니다" }),
   ).toHaveCount(0);
@@ -357,7 +473,7 @@ test("만료 access token은 한 번 refresh한 뒤 요청을 다시 보낸다",
   api.expireAccess(originalPair);
   await storePair(page, originalPair);
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
 
   const refreshRequests = api.requests.filter(
     (request) => request.path === "/api/v1/auth/refresh",
@@ -397,9 +513,9 @@ test("동시 탭은 Web Locks 아래 refresh를 한 번만 회전한다", async 
       2,
   );
   gate.release();
-  await expect(page.getByRole("heading", { name: "계정 설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 계정" })).toBeVisible();
   await expect(
-    secondTab.getByRole("heading", { name: "계정 설정" }),
+    secondTab.getByRole("heading", { name: "내 계정" }),
   ).toBeVisible();
   expect(
     api.requests.filter((request) => request.path === "/api/v1/auth/refresh"),
@@ -477,7 +593,7 @@ test("계정이 바뀐 뒤 늦은 A 탭의 401 요청을 B 토큰으로 다시 �
   );
   const firstPair = api.issuePair(first.id);
   await storePair(page, firstPair);
-  await page.goto("/account");
+  await page.goto("/account/settings/nickname");
   await expect(field(page, "닉네임")).toHaveValue("첫 사용자");
   const gate = api.holdNextResponse("PATCH", userPath(first.id), 401);
   await field(page, "닉네임").fill("A의 늦은 변경");
@@ -521,7 +637,11 @@ test("인증 화면과 계정 화면은 모바일·데스크톱에서 hydration 
     { path: "/signup", heading: "회원가입" },
     { path: "/password-reset", heading: "비밀번호 재설정" },
     { path: "/recovery", heading: "계정 복구" },
-    { path: "/account", heading: "계정 설정" },
+    { path: "/account", heading: "내 계정" },
+    { path: "/account/settings", heading: "계정 관리" },
+    { path: "/account/settings/nickname", heading: "닉네임 변경" },
+    { path: "/account/settings/password", heading: "비밀번호 변경" },
+    { path: "/account/settings/withdraw", heading: "계정 탈퇴" },
   ];
 
   for (const width of [375, 1280]) {
@@ -531,7 +651,7 @@ test("인증 화면과 계정 화면은 모바일·데스크톱에서 hydration 
       await expect(
         page.getByRole("heading", { name: route.heading }),
       ).toBeVisible();
-      if (route.path === "/account") {
+      if (route.path === "/account/settings/nickname") {
         await expect(field(page, "닉네임")).toBeVisible();
       }
       expect(
@@ -581,7 +701,7 @@ test("재전송 제한은 실제 경과 시간을 기준으로 해제한다", as
 
 test("프로필 재조회 중 편집한 닉네임을 유지한다", async ({ page }) => {
   const { user } = await addPageSession(page, "draft@example.com");
-  await page.goto("/account");
+  await page.goto("/account/settings/nickname");
   await expect(field(page, "닉네임")).toHaveValue(user.nickname);
   await field(page, "닉네임").fill("편집 중");
   const path = userPath(user.id);
