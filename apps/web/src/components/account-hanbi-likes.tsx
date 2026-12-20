@@ -11,6 +11,7 @@ import { authErrorMessage } from '../lib/auth-api';
 import { useHanbiLikeActions, useHanbiLikesList } from '../lib/hanbi-likes-queries';
 import { HanbiMenuCard } from './hanbi-menu-card';
 import { HanbiLikeButton } from './hanbi-like-button';
+import { layout } from '../design-system/tokens';
 
 export function AccountHanbiLikes() {
   const likes = useHanbiLikesList();
@@ -27,7 +28,7 @@ export function AccountHanbiLikes() {
 
   const items = [...new Map(likes.data?.pages.flatMap((page) => page.items).map((item) => [item.id, item] as const) ?? []).values()];
   return <VStack as="section" gap={4}>
-    <Heading level={2}>즐겨찾는 한식뷔페</Heading>
+    <Heading level={2}>즐겨찾는 매장</Heading>
     {actions.error && <Banner status="error" title={authErrorMessage(actions.error)} />}
     {likes.isPending && <Text color="secondary">즐겨찾기를 불러오는 중입니다.</Text>}
     {likes.isError && !isFetchNextPageError && <VStack gap={2}>
@@ -35,7 +36,7 @@ export function AccountHanbiLikes() {
       <Button label="다시 시도" onClick={() => void likes.refetch()} />
     </VStack>}
     {likes.isSuccess && !items.length && <Text color="secondary">즐겨찾는 매장이 아직 없어요. 식단 카드의 별표를 눌러 등록해 보세요.</Text>}
-    {!!items.length && <Grid columns={{ minWidth: 320, max: 2 }} gap={4}>
+    {!!items.length && <Grid columns={{ minWidth: layout.storeCardMinWidth, max: layout.storeColumns }} gap={4} align="start">
       {items.map((hanbi) => <HanbiMenuCard key={hanbi.id} hanbi={hanbi} headingLevel={3}
         action={<HanbiLikeButton name={hanbi.name} isLiked pending={actions.pendingIds.includes(hanbi.id)}
           onToggle={() => actions.toggle(hanbi.id, true)} />} />)}

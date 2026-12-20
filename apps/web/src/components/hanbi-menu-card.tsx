@@ -3,6 +3,7 @@
 import type { HanbiToday } from '@hanbis/contracts/hanbi';
 import type { ReactNode } from 'react';
 import { ClickableCard } from '@astryxdesign/core/ClickableCard';
+import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
@@ -10,24 +11,31 @@ import { VStack } from '@astryxdesign/core/VStack';
 
 export function HanbiMenuCard({ hanbi, action, headingLevel = 2 }: { hanbi: HanbiToday; action?: ReactNode; headingLevel?: 2 | 3 }) {
   const { menu } = hanbi;
-  return <ClickableCard href={`/hanbis/${hanbi.id}`} label={`${hanbi.name} 식단 이력 보기`} padding={4}>
+  return <ClickableCard href={`/hanbis/${hanbi.id}`} label={`${hanbi.name} 식단 이력 보기`} padding={4} width="100%"
+    variant={menu && !hanbi.isClosed ? 'green' : 'gray'}>
     <VStack gap={4}>
-      <HStack hAlign="between" vAlign="center" gap={2}>
-        <Heading level={headingLevel}>{hanbi.name}</Heading>
+      <HStack hAlign="between" vAlign="start" gap={2}>
+        <VStack gap={1}>
+          <Heading level={3} accessibilityLevel={headingLevel} weight="bold">{hanbi.name}</Heading>
+          {hanbi.address && <Text type="supporting" color="secondary">{hanbi.address}</Text>}
+        </VStack>
         {action}
       </HStack>
-      {hanbi.isClosed && <Text color="secondary">폐업한 매장</Text>}
-      {hanbi.address && <Text color="secondary">{hanbi.address}</Text>}
-      {menu ? <VStack gap={2}>
-        {menu.items.slice(0, 6).map((item, index) => <Text key={`${index}-${item}`}>{item}</Text>)}
-        {menu.items.length > 6 && <Text color="secondary">외 {menu.items.length - 6}가지</Text>}
+      {hanbi.isClosed && <Text color="secondary" weight="bold">폐업한 매장</Text>}
+      {menu ? <VStack gap={3}>
+        <Grid columns={{ minWidth: 110, max: 2 }} gap={2} role="list">
+          {menu.items.map((item, index) => <VStack key={`${index}-${item}`} role="listitem"><Text>{item}</Text></VStack>)}
+        </Grid>
         {menu.photoUrls[0] && <img src={menu.photoUrls[0]} alt={`${hanbi.name} ${menu.mealDate} 음식 사진`} loading="lazy"
-          style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 'var(--radius-inner)' }} />}
-      </VStack> : <VStack gap={2} paddingBlock={10}>
+          style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 'var(--radius-inner)' }} />}
+      </VStack> : <VStack gap={2} paddingBlock={4}>
         <Text weight="medium">오늘 식단 미등록</Text>
-        <Text color="secondary">이전 식단은 매장을 눌러 확인할 수 있어요.</Text>
+        <Text color="secondary" type="supporting">이전 식단을 확인할 수 있어요.</Text>
       </VStack>}
-      <Text weight="medium">날짜별 식단 보기</Text>
+      <HStack hAlign="between" vAlign="center">
+        <Text type="supporting" color="secondary">날짜별 식단 보기</Text>
+        <Text color="accent" aria-hidden="true">→</Text>
+      </HStack>
     </VStack>
   </ClickableCard>;
 }

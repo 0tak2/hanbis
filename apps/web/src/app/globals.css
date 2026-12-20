@@ -1,10 +1,14 @@
-@import '@astryxdesign/theme-neutral/fonts.css';
 @import '@astryxdesign/core/reset.css';
 @import '@astryxdesign/core/astryx.css';
-@import '@astryxdesign/theme-neutral/theme.css';
+@import '../design-system/hanbis.css';
 
 body {
   margin: 0;
-  font-family: var(--font-family-body), 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  font-size: 1rem;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }

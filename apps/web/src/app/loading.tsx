@@ -1,7 +1,7 @@
 'use client';
 import { Text } from '@astryxdesign/core/Text';
-import { VStack } from '@astryxdesign/core/VStack';
+import { SiteLayout } from '../components/site-layout';
 
 export default function Loading() {
-  return <VStack as="main" padding={6}><Text>식단을 불러오고 있어요.</Text></VStack>;
+  return <SiteLayout reading><Text color="secondary">식단을 불러오고 있어요.</Text></SiteLayout>;
 }
