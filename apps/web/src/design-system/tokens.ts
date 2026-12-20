@@ -15,9 +15,9 @@ export const palette = {
     800: '#64271D', 900: '#462018', 950: '#30140E',
   },
   mustard: {
-    50: '#FFFBF2', 100: '#F9F0D9', 200: '#F0DEAB', 300: '#E8C87B',
-    400: '#D8A742', 500: '#B6852A', 600: '#8C641D', 700: '#6E4F19',
-    800: '#523A15', 900: '#39290F', 950: '#251B0A',
+    50: '#FFFCED', 100: '#FFF4C7', 200: '#F7E38A', 300: '#F2CD46',
+    400: '#E7B91B', 500: '#C79A0A', 600: '#8A6700', 700: '#6D5200',
+    800: '#503C00', 900: '#382A00', 950: '#261C00',
   },
 } as const;
 
@@ -31,7 +31,6 @@ export const colors = {
   secondaryInk: [palette.neutral[600], palette.neutral[300]],
   border: [palette.neutral[200], palette.neutral[700]],
   strongBorder: [palette.neutral[400], palette.neutral[500]],
-  brand: [palette.paprika[600], palette.paprika[400]],
   accent: [palette.mustard[400], palette.mustard[300]],
   accentText: [palette.mustard[700], palette.mustard[300]],
   accentMuted: [palette.mustard[100], palette.mustard[800]],

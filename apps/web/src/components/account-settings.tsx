@@ -19,6 +19,7 @@ import { queryKeys } from '../lib/query-keys';
 import { useAuthSession, useCurrentUser } from '../lib/auth-queries';
 import { validateNicknameLength, validatePasswordLength } from '../lib/auth-form-validation';
 import { AccountLoading } from './account-overview';
+import { AccountSettingsSkeleton } from './account-settings-skeleton';
 import { layout } from '../design-system/tokens';
 
 type ProfileFields = { nickname: string };
@@ -99,7 +100,7 @@ function SessionAccountSettings({ pair, ready, section }: ReturnType<typeof useA
 
   if (ready && !pair && !changePassword.isPending && !withdraw.isPending) redirect('/login');
 
-  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch} />;
+  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch}><AccountSettingsSkeleton formFields={section === 'password' ? 3 : 1} /></AccountLoading>;
 
   return <VStack width="100%" maxWidth={layout.formWidth} gap={6} padding={4}>
     <VStack gap={2}>

@@ -12,7 +12,7 @@ export const hanbisTheme = defineTheme({
     heading: { family: 'Pretendard', fallbacks: typography.family, weights: { 1: 'bold', 2: 'bold', 3: 'bold' } },
   },
   components: {
-    'layout-header': { base: { backgroundColor: 'var(--color-background-surface)', borderBlockStart: `var(--spacing-1) solid light-dark(${colors.brand[0]}, ${colors.brand[1]})` } },
+    'layout-header': { base: { backgroundColor: 'var(--color-background-surface)' } },
     heading: { base: { letterSpacing: typography.letterSpacing.heading, fontStretch: typography.width } },
     text: { base: { letterSpacing: typography.letterSpacing.body } },
   },
