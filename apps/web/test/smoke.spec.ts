@@ -24,7 +24,7 @@ test.beforeAll(async () => {
     const url = new URL(request.url!, 'http://localhost');
     const path = url.pathname;
     let value: unknown;
-    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu }, { ...otherHanbi, menu: { ...menu, hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] } }] };
+    if (path === '/api/v1/hanbis') value = { date: menu.mealDate, hanbis: [{ ...hanbi, menu, isLiked: false }, { ...otherHanbi, menu: { ...menu, hanbiId: otherHanbiId, items: ['다른 매장 메뉴'] }, isLiked: false }] };
     else if (path === `/api/v1/hanbis/${hanbi.id}`) value = hanbi;
     else if (path === `/api/v1/hanbis/${otherHanbiId}`) value = otherHanbi;
     else if ((path === `/api/v1/hanbis/${hanbi.id}/menus` || path === `/api/v1/hanbis/${otherHanbiId}/menus`) && !url.searchParams.has('date')) {
