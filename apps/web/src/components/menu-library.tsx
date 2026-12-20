@@ -15,7 +15,7 @@ import { layout } from '../design-system/tokens';
 import { formatDate } from '../lib/date';
 import { HanbiMenuCard } from './hanbi-menu-card';
 import { HanbiLikeButton } from './hanbi-like-button';
-import { StoreGridSkeleton } from './loading-skeletons';
+import { HanbiMenuGridSkeleton } from './hanbi-menu-grid-skeleton';
 import { authErrorMessage } from '../lib/auth-api';
 import { useAuthSession } from '../lib/auth-queries';
 import { useHanbiLikeActions, usePersonalizedTodayMenus, useRecentHanbiLikes } from '../lib/hanbi-likes-queries';
@@ -51,7 +51,7 @@ export function MenuLibrary({ data }: { data: TodayResponseDto }) {
           <Heading level={2}>즐겨찾는 매장</Heading>
           <Link href="/account">더보기</Link>
         </HStack>
-        {recent.isPending && <StoreGridSkeleton count={4} label="즐겨찾기를 불러오는 중입니다." />}
+        {recent.isPending && <HanbiMenuGridSkeleton count={4} label="즐겨찾기를 불러오는 중입니다." />}
         {recent.isError && <VStack gap={2}>
           <Banner status="error" title="즐겨찾기를 불러오지 못했습니다." />
           <Button label="즐겨찾기 다시 시도" onClick={() => void recent.refetch()} />
@@ -72,7 +72,7 @@ export function MenuLibrary({ data }: { data: TodayResponseDto }) {
           <Banner status="error" title="매장 즐겨찾기 상태를 불러오지 못했습니다." />
           <Button label="즐겨찾기 상태 다시 시도" onClick={() => void personalized.refetch()} />
         </VStack>}
-        {pair && personalized.isPending ? <StoreGridSkeleton label="매장 즐겨찾기 상태를 불러오는 중입니다." /> : today.hanbis.length ? <Grid columns={{ minWidth: layout.storeCardMinWidth, max: layout.storeColumns }} gap={4} align="start">
+        {pair && personalized.isPending ? <HanbiMenuGridSkeleton label="매장 즐겨찾기 상태를 불러오는 중입니다." /> : today.hanbis.length ? <Grid columns={{ minWidth: layout.storeCardMinWidth, max: layout.storeColumns }} gap={4} align="start">
           {today.hanbis.map((hanbi) => {
             const isLiked = Boolean(pair && personalized.data && hanbi.isLiked);
             return <HanbiMenuCard key={hanbi.id} hanbi={hanbi} headingLevel={pair ? 3 : 2}

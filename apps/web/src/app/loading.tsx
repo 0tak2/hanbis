@@ -1,6 +1,6 @@
-import { HomeSkeleton } from '../components/loading-skeletons';
+import { MenuLibrarySkeleton } from '../components/menu-library-skeleton';
 import { SiteLayout } from '../components/site-layout';
 
 export default function Loading() {
-  return <SiteLayout><HomeSkeleton /></SiteLayout>;
+  return <SiteLayout><MenuLibrarySkeleton /></SiteLayout>;
 }

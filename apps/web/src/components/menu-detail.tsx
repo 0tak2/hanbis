@@ -14,7 +14,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HanbiProfile } from './shared';
 import { SiteLayout } from './site-layout';
-import { MenuEntrySkeleton } from './loading-skeletons';
+import { MenuEntrySkeleton } from './menu-entry-skeleton';
 
 export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuPageDto }) {
   const initialPageSignature = `${initial.items.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|')}:${initial.nextCursor ?? ''}`;

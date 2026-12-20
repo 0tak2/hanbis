@@ -11,7 +11,7 @@ import { authErrorMessage } from '../lib/auth-api';
 import { useHanbiLikeActions, useHanbiLikesList } from '../lib/hanbi-likes-queries';
 import { HanbiMenuCard } from './hanbi-menu-card';
 import { HanbiLikeButton } from './hanbi-like-button';
-import { StoreGridSkeleton } from './loading-skeletons';
+import { HanbiMenuGridSkeleton } from './hanbi-menu-grid-skeleton';
 import { layout } from '../design-system/tokens';
 
 export function AccountHanbiLikes() {
@@ -31,7 +31,7 @@ export function AccountHanbiLikes() {
   return <VStack as="section" gap={4}>
     <Heading level={2}>즐겨찾는 매장</Heading>
     {actions.error && <Banner status="error" title={authErrorMessage(actions.error)} />}
-    {likes.isPending && <StoreGridSkeleton count={3} label="즐겨찾기를 불러오는 중입니다." />}
+    {likes.isPending && <HanbiMenuGridSkeleton count={3} label="즐겨찾기를 불러오는 중입니다." />}
     {likes.isError && !isFetchNextPageError && <VStack gap={2}>
       <Banner status="error" title="즐겨찾기를 불러오지 못했습니다." />
       <Button label="다시 시도" onClick={() => void likes.refetch()} />
@@ -42,7 +42,7 @@ export function AccountHanbiLikes() {
         action={<HanbiLikeButton name={hanbi.name} isLiked pending={actions.pendingIds.includes(hanbi.id)}
           onToggle={() => actions.toggle(hanbi.id, true)} />} />)}
     </Grid>}
-    {likes.isFetchingNextPage && <StoreGridSkeleton count={3} label="다음 즐겨찾기를 불러오는 중입니다." />}
+    {likes.isFetchingNextPage && <HanbiMenuGridSkeleton count={3} label="다음 즐겨찾기를 불러오는 중입니다." />}
     {hasNextPage && <VStack ref={nextPageRef} gap={2} hAlign="center">
       {isFetchNextPageError && <Text>다음 즐겨찾기를 불러오지 못했어요.</Text>}
       <Button label={isFetchNextPageError ? '다음 즐겨찾기 다시 시도' : '즐겨찾기 더 보기'}

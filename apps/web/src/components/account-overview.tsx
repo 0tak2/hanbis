@@ -11,10 +11,10 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { authErrorMessage } from '../lib/auth-api';
 import { useAuthSession, useCurrentUser } from '../lib/auth-queries';
-import { AccountSkeleton } from './loading-skeletons';
+import { AccountOverviewSkeleton } from './account-overview-skeleton';
 
-export function AccountLoading({ error, refetch, settings, formFields }: { error: unknown; refetch: () => unknown; settings?: boolean; formFields?: number }) {
-  if (!error) return <AccountSkeleton settings={settings} formFields={formFields} />;
+export function AccountLoading({ error, refetch, children }: { error: unknown; refetch: () => unknown; children: ReactNode }) {
+  if (!error) return children;
   return <VStack gap={3} padding={6}>
     <Banner status="error" title={authErrorMessage(error)} />
     <Text>계정 정보를 불러오지 못했습니다.</Text>
@@ -26,7 +26,7 @@ export function AccountOverview({ settings = false, children }: { settings?: boo
   const { pair, ready } = useAuthSession();
   const { data: user, isLoading, error, refetch } = useCurrentUser();
   if (ready && !pair) redirect('/login');
-  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch} settings={settings} />;
+  if (isLoading || !user || !pair) return <AccountLoading error={error} refetch={refetch}><AccountOverviewSkeleton settings={settings} /></AccountLoading>;
 
   return <VStack gap={6} padding={6}>
     <VStack gap={2}>

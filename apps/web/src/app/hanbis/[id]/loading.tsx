@@ -1,6 +1,6 @@
-import { StorePageSkeleton } from '../../../components/loading-skeletons';
+import { MenuDetailSkeleton } from '../../../components/menu-detail-skeleton';
 import { SiteLayout } from '../../../components/site-layout';
 
 export default function Loading() {
-  return <SiteLayout reading><StorePageSkeleton /></SiteLayout>;
+  return <SiteLayout reading><MenuDetailSkeleton /></SiteLayout>;
 }
