@@ -27,7 +27,7 @@ import { vi } from 'vitest';
 import type { AuthResult, AuthTokenPair } from '@hanbis/contracts/auth';
 import { UsersService } from '../src/users/users.service.js';
 import { koreaDate } from '../src/time.js';
-import type { HanbiLikePage } from '@hanbis/contracts/hanbi';
+import type { HanbiLikePage, TodayResponse } from '@hanbis/contracts/hanbi';
 
 type EmailPurpose = 'signup' | 'password-reset' | 'recovery';
 type SentCode = { email: string; code: string; purpose: EmailPurpose };
@@ -277,6 +277,23 @@ describe('사용자 인증 HTTP e2e', () => {
     const next = await request<HanbiLikePage>(`${path}?limit=1&cursor=${page.body.nextCursor}`, 'GET', undefined, { token });
     expect(next.body.items).toMatchObject([{ id: first.id, menu: { mealDate: date } }]);
     expect(next.body.nextCursor).toBeNull();
+  });
+
+  it('오늘 식단은 인증된 사용자별로 즐겨찾기 상태를 반환한다', async () => {
+    const owner = await signup('today-owner@example.com');
+    const other = await signup('today-other@example.com');
+    const { rows: [first, second] } = await pool.query("INSERT INTO hanbis(name) VALUES ('A매장'), ('B매장') RETURNING id");
+    const token = owner.body.tokens.accessToken;
+    expect((await request(`/api/v1/users/${owner.body.user.id}/likes/hanbis/${first.id}`, 'POST', undefined, { token })).status).toBe(204);
+    const path = '/api/v1/hanbis';
+    const liked = await request<TodayResponse>(path, 'GET', undefined, { token });
+    expect(liked.body.hanbis).toMatchObject([{ id: first.id, isLiked: true }, { id: second.id, isLiked: false }]);
+    expect(liked.cacheControl).toContain('no-store');
+    for (const otherToken of [undefined, other.body.tokens.accessToken]) {
+      const result = await request<TodayResponse>(path, 'GET', undefined, { token: otherToken });
+      expect(result.body.hanbis.map(({ isLiked }) => isLiked)).toEqual([false, false]);
+    }
+    expect((await request(path, 'GET', undefined, { token: 'invalid' })).status).toBe(401);
   });
 
   it('메일 주소를 정규화하고 salted PHC 해시와 JWT 쌍을 발급한다', async () => {

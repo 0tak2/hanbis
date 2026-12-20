@@ -4,6 +4,7 @@ import { PrivateNoStoreMiddleware } from '../common/private-no-store.middleware.
 import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 import { AdminApiKeyGuard } from './admin-api-key.guard.js';
 import { AccessTokenGuard } from './access-token.guard.js';
+import { OptionalAccessTokenGuard } from './optional-access-token.guard.js';
 import { AuthController } from './auth.controller.js';
 import { AuthEmailService } from './auth-email.service.js';
 import { AuthPasswordService } from './auth-password.service.js';
@@ -14,9 +15,9 @@ import { UserOriginGuard } from './user-origin.guard.js';
 
 @Module({
   imports: [DatabaseModule, UsersPersistenceModule],
-  providers: [AdminApiKeyGuard, AccessTokenGuard, AuthEmailService, AuthPasswordService, AuthRedisStore, AuthService, AuthTokenService, UserOriginGuard],
+  providers: [AdminApiKeyGuard, AccessTokenGuard, OptionalAccessTokenGuard, AuthEmailService, AuthPasswordService, AuthRedisStore, AuthService, AuthTokenService, UserOriginGuard],
   controllers: [AuthController],
-  exports: [AccessTokenGuard, AdminApiKeyGuard, AuthPasswordService, AuthRedisStore, AuthTokenService, UserOriginGuard],
+  exports: [AccessTokenGuard, OptionalAccessTokenGuard, AdminApiKeyGuard, AuthPasswordService, AuthRedisStore, AuthTokenService, UserOriginGuard],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

@@ -11,6 +11,7 @@ import { MenuOgImageRepository } from '../og/menu-og-image.repository.js';
 import { MenuService } from './menu.service.js';
 import { menuSchema } from './menu.dto.js';
 import { hanbiRow, menuRow, transactionMock } from '../../test/fixtures.js';
+import { UserHanbiLikeRepository } from '../users/user-hanbi-like.repository.js';
 
 describe('식단 서비스', () => {
   const database = transactionMock();
@@ -21,6 +22,7 @@ describe('식단 서비스', () => {
   const photos = { replace: vi.fn<(...args: unknown[]) => Promise<unknown>>(), delete: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
   const images = { deleteForMenus: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
   const today = { list: vi.fn<(...args: unknown[]) => Promise<unknown>>() };
+  const likes = { listHanbiIds: vi.fn() };
   let service: MenuService;
 
   beforeEach(async () => {
@@ -34,6 +36,7 @@ describe('식단 서비스', () => {
       { provide: DailyMenuRepository, useValue: menus }, { provide: MenuReadJoinRepository, useValue: read },
       { provide: DailyMenuItemRepository, useValue: items }, { provide: DailyMenuPhotoRepository, useValue: photos },
       { provide: MenuOgImageRepository, useValue: images }, { provide: TodayMenuJoinRepository, useValue: today },
+      { provide: UserHanbiLikeRepository, useValue: likes },
     ] }).compile();
     service = moduleRef.get(MenuService);
   });
@@ -77,6 +80,14 @@ describe('식단 서비스', () => {
 
   it('오늘 식단이 없는 매장도 응답에 포함한다', async () => {
     today.list.mockResolvedValue([{ hanbi: hanbiRow, menu: null }]);
-    expect((await service.today(menuRow.mealDate)).hanbis[0].menu).toBeNull();
+    expect((await service.today(menuRow.mealDate)).hanbis[0]).toMatchObject({ menu: null, isLiked: false });
+    expect(likes.listHanbiIds).not.toHaveBeenCalled();
+  });
+
+  it('오늘 식단에 본인의 즐겨찾기 상태를 함께 반환한다', async () => {
+    today.list.mockResolvedValue([{ hanbi: hanbiRow, menu: null }, { hanbi: { ...hanbiRow, id: 99n }, menu: null }]);
+    likes.listHanbiIds.mockResolvedValue([99n]);
+    expect((await service.today(menuRow.mealDate, 3n)).hanbis.map(({ isLiked }) => isLiked)).toEqual([false, true]);
+    expect(likes.listHanbiIds).toHaveBeenCalledWith(3n);
   });
 });

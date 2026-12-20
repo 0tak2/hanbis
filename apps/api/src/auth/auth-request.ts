@@ -9,6 +9,7 @@ export interface AuthContext {
 }
 
 export type AuthenticatedRequest = Request & { auth: AuthContext };
+export type OptionallyAuthenticatedRequest = Request & { auth?: AuthContext };
 
 export function requireOwnUserId(id: string, request: AuthenticatedRequest): bigint {
   const userId = BigInt(validate(idSchema, id));

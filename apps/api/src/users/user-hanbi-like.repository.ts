@@ -23,4 +23,10 @@ export class UserHanbiLikeRepository {
       await this.drizzleDbProvider.db.delete(userHanbiLikes).where(inArray(userHanbiLikes.userId, userIds));
     }
   }
+
+  async listHanbiIds(userId: bigint): Promise<bigint[]> {
+    const rows = await this.drizzleDbProvider.db.select({ hanbiId: userHanbiLikes.hanbiId })
+      .from(userHanbiLikes).where(eq(userHanbiLikes.userId, userId));
+    return rows.map(({ hanbiId }) => hanbiId);
+  }
 }

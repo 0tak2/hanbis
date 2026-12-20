@@ -24,7 +24,7 @@ export const coordinatesSchema = hanbiSchema.refine((value) => (value.latitude =
 export const hanbiResponseSchema = hanbiSchema.extend({ id: idSchema });
 export const hanbiTodaySchema = hanbiResponseSchema.extend({ menu: dailyMenuSchema.nullable() });
 export const todayResponseSchema = z.object({ date: dateSchema,
-  hanbis: z.array(hanbiTodaySchema) });
+  hanbis: z.array(hanbiTodaySchema.extend({ isLiked: z.boolean() })) });
 
 export interface CreateHanbiDto extends HanbiInput, z.infer<typeof hanbiSchema> {}
 export interface PatchHanbiDto extends Partial<HanbiInput>, z.infer<typeof patchHanbiSchema> {}
