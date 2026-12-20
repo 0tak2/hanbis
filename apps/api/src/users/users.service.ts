@@ -3,6 +3,7 @@ import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import { AuthPasswordService } from '../auth/auth-password.service.js';
 import { serializeUser } from '../common/user-profile.js';
 import { UsersRepository } from './users.repository.js';
+import { UserHanbiLikeRepository } from './user-hanbi-like.repository.js';
 import type { UserRow } from '../database/schema.js';
 import type { UserProfileDto, UserPurgeResultDto } from './user.dto.js';
 
@@ -12,6 +13,7 @@ export class UsersService {
     private readonly drizzleDbProvider: DrizzleDbProvider,
     private readonly usersRepository: UsersRepository,
     private readonly authPasswordService: AuthPasswordService,
+    private readonly likesRepository: UserHanbiLikeRepository,
   ) {
   }
 
@@ -89,6 +91,7 @@ export class UsersService {
       const candidates = await this.usersRepository.lockPurgeCandidates(withdrawnBefore, cursor, limit);
       const eligible = candidates.filter(({ withdrawnAt }) => withdrawnAt !== null && withdrawnAt < withdrawnBefore);
       const deleted = await this.usersRepository.deleteByIds(eligible.map(({ id }) => id));
+      await this.likesRepository.deleteForUsers(deleted);
       return {
         deletedCount: deleted.length,
         nextCursor: eligible.length === limit && deleted.length === eligible.length ? eligible.at(-1)!.id.toString() : null,

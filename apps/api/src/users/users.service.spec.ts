@@ -5,6 +5,7 @@ import { AuthPasswordService } from '../auth/auth-password.service.js';
 import { DrizzleDbProvider } from '../database/drizzle-db.provider.js';
 import { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
+import { UserHanbiLikeRepository } from './user-hanbi-like.repository.js';
 
 const userRow = {
   id: 31n,
@@ -25,6 +26,7 @@ describe('사용자 서비스', () => {
     withdrawAndIncrementSecurityStamp: vi.fn(), lockPurgeCandidates: vi.fn(), deleteByIds: vi.fn(),
   };
   const passwords = { normalize: vi.fn((value: string) => value.normalize('NFC')), verify: vi.fn(), hash: vi.fn() };
+  const likes = { deleteForUsers: vi.fn() };
   let service: UsersService;
 
   beforeEach(() => {
@@ -41,6 +43,7 @@ describe('사용자 서비스', () => {
       database as unknown as DrizzleDbProvider,
       users as unknown as UsersRepository,
       passwords as unknown as AuthPasswordService,
+      likes as unknown as UserHanbiLikeRepository,
     );
   });
 
@@ -117,6 +120,7 @@ describe('사용자 서비스', () => {
     expect(database.withTransaction).toHaveBeenCalledTimes(1);
     expect(users.lockPurgeCandidates).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00.000Z'), 30n, 2);
     expect(users.deleteByIds).toHaveBeenCalledWith([41n, 44n]);
+    expect(likes.deleteForUsers).toHaveBeenCalledWith([41n, 44n]);
   });
 
   it('정리 후보에서 활성·기준 시각과 같은 계정을 제외한다', async () => {

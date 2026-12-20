@@ -1,18 +1,10 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
-import { idSchema, validate } from '../common/validation.js';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { validate } from '../common/validation.js';
 import { AccessTokenGuard } from '../auth/access-token.guard.js';
-import type { AuthenticatedRequest } from '../auth/auth-request.js';
+import { requireOwnUserId, type AuthenticatedRequest } from '../auth/auth-request.js';
 import { UserOriginGuard } from '../auth/user-origin.guard.js';
 import { passwordChangeSchema, userProfileUpdateSchema, withdrawSchema } from './user.dto.js';
 import { UsersService } from './users.service.js';
-
-function requireOwnUserId(id: string, request: AuthenticatedRequest): bigint {
-  const userId = BigInt(validate(idSchema, id));
-  if (userId.toString() !== request.auth.userId) {
-    throw new ForbiddenException('다른 사용자의 정보에는 접근할 수 없습니다.');
-  }
-  return userId;
-}
 
 @Controller('api/v1/users/:id')
 export class UsersController {

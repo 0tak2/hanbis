@@ -29,6 +29,13 @@
       "when": 1797161952303,
       "tag": "0003_email_verification_timestamp",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797721602022,
+      "tag": "0004_user_hanbi_likes",
+      "breakpoints": true
     }
   ]
 }
