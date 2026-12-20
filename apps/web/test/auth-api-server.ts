@@ -5,6 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { handleTestCors } from "./api-cors";
+import type { HanbiToday } from "@hanbis/contracts/hanbi";
 
 export type TestUser = {
   id: string;
@@ -115,6 +116,8 @@ export class AuthApiServer {
   private readonly usedRefreshTokens = new Set<string>();
   private readonly expiredAccessTokens = new Set<string>();
   private readonly revokedSessions = new Set<string>();
+  private readonly hanbiLikes = new Map<string, string[]>();
+  private hanbis: HanbiToday[] = [];
   private readonly waiters = new Set<() => void>();
   private readonly gates = new Set<Gate>();
   private nextRefreshGate: Gate | undefined;
@@ -161,6 +164,8 @@ export class AuthApiServer {
     this.usedRefreshTokens.clear();
     this.expiredAccessTokens.clear();
     this.revokedSessions.clear();
+    this.hanbiLikes.clear();
+    this.hanbis = [];
     this.requests.length = 0;
     this.nextRefreshGate = undefined;
     this.nextMeGate = undefined;
@@ -232,6 +237,14 @@ export class AuthApiServer {
 
   userByIdForTest(id: string) {
     return this.userById.get(id)?.user;
+  }
+
+  setHanbis(hanbis: HanbiToday[]) {
+    this.hanbis = hanbis;
+  }
+
+  setHanbiLikes(userId: string, hanbiIds: string[]) {
+    this.hanbiLikes.set(userId, hanbiIds);
   }
 
   failRefreshWith(status: number) {
@@ -327,6 +340,7 @@ export class AuthApiServer {
     const userRoute = /^\/api\/v1\/users\/([1-9]\d{0,18})(\/password)?$/.exec(record.path);
     const requestedUserId = userRoute?.[1];
     const isPasswordRoute = userRoute?.[2] === "/password";
+    const likesRoute = /^\/api\/v1\/users\/([1-9]\d{0,18})\/likes\/hanbis(?:\/([1-9]\d{0,18}))?$/.exec(record.path);
     this.requests.push(record);
     this.notifyRequestWaiters();
 
@@ -573,6 +587,46 @@ export class AuthApiServer {
       this.revokedSessions.add(owner.sessionId);
       respond(response, 204);
       return;
+    }
+
+    if (likesRoute) {
+      const owner = this.ownerFromAuthorization(record.authorization);
+      if (!owner || this.expiredAccessTokens.has(record.authorization!.slice(7)) || this.revokedSessions.has(owner.sessionId)) {
+        respond(response, 401, { message: "로그인이 필요합니다." });
+        return;
+      }
+      if (owner.userId !== likesRoute[1]) {
+        respond(response, 403, { message: "다른 사용자의 정보에는 접근할 수 없습니다." });
+        return;
+      }
+      const errorStatus = await this.waitForResponse(record.method, record.path);
+      if (errorStatus) {
+        respond(response, errorStatus, { message: "즐겨찾기 요청 실패" });
+        return;
+      }
+      const liked = this.hanbiLikes.get(owner.userId) ?? [];
+      if (record.method === "GET" && !likesRoute[2]) {
+        const cursor = url.searchParams.get("cursor");
+        const limit = Number(url.searchParams.get("limit") ?? 20);
+        const start = cursor ? liked.indexOf(cursor) + 1 : 0;
+        const page = liked.slice(start, start + limit);
+        respond(response, 200, {
+          items: page.flatMap((id) => this.hanbis.filter((hanbi) => hanbi.id === id)),
+          nextCursor: start + limit < liked.length ? page.at(-1) : null,
+        });
+        return;
+      }
+      const hanbiId = likesRoute[2];
+      if (hanbiId && record.method === "POST") {
+        if (!liked.includes(hanbiId)) this.hanbiLikes.set(owner.userId, [hanbiId, ...liked]);
+        respond(response, 204);
+        return;
+      }
+      if (hanbiId && record.method === "DELETE") {
+        this.hanbiLikes.set(owner.userId, liked.filter((id) => id !== hanbiId));
+        respond(response, 204);
+        return;
+      }
     }
 
     if (record.method === "GET" && record.path === "/api/v1/hanbis") {
