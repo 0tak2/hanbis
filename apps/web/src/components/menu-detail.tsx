@@ -39,11 +39,15 @@ export function MenuDetail({ hanbi, initial }: { hanbi: HanbiDto; initial: MenuP
     refetchOnReconnect: false,
   });
   const seenItems = new Set<string>();
-  const items = history.data.pages.flatMap((page) => page.items).filter((item) => {
-    if (seenItems.has(item.id)) return false;
-    seenItems.add(item.id);
-    return true;
-  });
+  const items = [];
+  let remainingPhotoCount = 2;
+  for (const menu of history.data.pages.flatMap((page) => page.items)) {
+    if (seenItems.has(menu.id)) continue;
+    seenItems.add(menu.id);
+    const photoUrls = menu.photoUrls.slice(0, remainingPhotoCount);
+    remainingPhotoCount -= photoUrls.length;
+    items.push({ ...menu, photoUrls });
+  }
   return <SiteLayout reading>
     <VStack gap={6}>
       <VStack gap={3}>
