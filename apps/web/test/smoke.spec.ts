@@ -10,14 +10,16 @@ const otherHanbiId = '9007199254740994';
 const otherHanbi = { ...hanbi, id: otherHanbiId, name: '다른 한뷔' };
 const missingHanbi = { ...hanbi, id: '9007199254740995', name: '미등록 매장' };
 const menu: DailyMenuDto = { id: '1', hanbiId: hanbi.id, mealDate: '2026-11-29', items: ['제육볶음', '김치찌개', '잡채', '계란말이', '감자조림', '콩나물무침', '깍두기'],
-  sourceUrl: 'https://example.com/menu', publishedAt: null, photoUrls: ['https://cdn.example.com/food-photos/1.png'],
+  sourceUrl: 'https://example.com/menu', publishedAt: null, photoUrls: ['https://cdn.example.com/food-photos/1.png', 'https://cdn.example.com/food-photos/2.png', 'https://cdn.example.com/food-photos/3.png'],
   createdAt: '2026-11-29T00:00:00.000Z', updatedAt: '2026-11-29T00:00:00.000Z', ogImageUrl: null };
+const olderPhotoUrls = ['https://cdn.example.com/food-photos/21.png', 'https://cdn.example.com/food-photos/22.png'];
 const ogUrl = 'https://cdn.example.com/og/daily-menu.png';
 let server: Server;
 let failOg = false;
 let failNextPage = false;
 let cursorRequests = 0;
 let repeatNextCursor = false;
+let historyPhotos: string[][];
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
@@ -41,9 +43,9 @@ test.beforeAll(async () => {
         } else value = repeatNextCursor
           ? { items: [{ ...menu, id: '20', mealDate: '2026-10-03' }, { ...menu, id: '21', mealDate: '2026-10-02' }], nextCursor: 'next-page' }
           : { items: Array.from({ length: 2 }, (_, index) => ({ ...menu,
-            id: String(index + 21), mealDate: `2026-10-${String(2 - index).padStart(2, '0')}` })), nextCursor: null };
+            id: String(index + 21), mealDate: `2026-10-${String(2 - index).padStart(2, '0')}`, photoUrls: [olderPhotoUrls[index]] })), nextCursor: null };
       } else value = { items: Array.from({ length: 20 }, (_, index) => ({ ...menu,
-        id: String(index + 1), mealDate: `2026-10-${String(22 - index).padStart(2, '0')}` })), nextCursor: 'next-page' };
+        id: String(index + 1), mealDate: `2026-10-${String(22 - index).padStart(2, '0')}`, photoUrls: historyPhotos[index] ?? [] })), nextCursor: 'next-page' };
     } else if (path === `/api/v1/hanbis/${hanbi.id}/menus` && url.searchParams.get('date') === menu.mealDate) value = menu;
     else if (path === `/api/v1/hanbis/${hanbi.id}/menus/og` && url.searchParams.get('date') === menu.mealDate) {
       response.statusCode = failOg ? 503 : 200;
@@ -60,7 +62,42 @@ test.beforeEach(() => {
   failNextPage = false;
   cursorRequests = 0;
   repeatNextCursor = false;
+  historyPhotos = Array.from({ length: 20 }, () => menu.photoUrls);
 });
+
+for (const { label, initialPhotos, expectedPhotos, photoSections } of [
+  { label: '0장', initialPhotos: [], expectedPhotos: [], photoSections: 2 },
+  { label: '1장', initialPhotos: [[], menu.photoUrls.slice(0, 1)], expectedPhotos: menu.photoUrls.slice(0, 1), photoSections: 2 },
+  { label: '2장', initialPhotos: [menu.photoUrls.slice(0, 2)], expectedPhotos: menu.photoUrls.slice(0, 2), photoSections: 1 },
+  { label: '3장 이상', initialPhotos: [[], menu.photoUrls.slice(0, 1), menu.photoUrls.slice(1)], expectedPhotos: menu.photoUrls.slice(0, 2), photoSections: 2 },
+]) {
+  test(`식단 이미지 ${label}에서 이력 전체의 이미지 다운로드를 최대 2장으로 제한한다`, async ({ page }) => {
+    historyPhotos = initialPhotos;
+    const requestedPhotos = new Set<string>();
+    await page.route('https://cdn.example.com/food-photos/**', (route) => {
+      requestedPhotos.add(route.request().url());
+      return route.fulfill({ contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1kAAAAASUVORK5CYII=', 'base64') });
+    });
+    await page.goto(`/hanbis/${hanbi.id}`);
+    await expect(page.locator('article')).toHaveCount(20);
+    const photos = page.locator('article img');
+    await expect(photos).toHaveCount(expectedPhotos.length);
+    expect(await photos.evaluateAll((elements) => elements.map((element) => element.getAttribute('src')))).toEqual(expectedPhotos);
+
+    await page.getByRole('button', { name: '이전 식단 더 보기' }).click();
+    await expect(page.locator('article')).toHaveCount(22);
+    const allExpectedPhotos = [...expectedPhotos, ...olderPhotoUrls.slice(0, 2 - expectedPhotos.length)];
+    await expect(photos).toHaveCount(2);
+    expect(await photos.evaluateAll((elements) => elements.map((element) => element.getAttribute('src')))).toEqual(allExpectedPhotos);
+    await expect(page.getByRole('heading', { name: '오늘의 음식 사진' })).toHaveCount(photoSections);
+    for (const photo of await photos.all()) {
+      await photo.scrollIntoViewIfNeeded();
+      await expect(photo).toHaveJSProperty('naturalWidth', 1);
+    }
+    expect(requestedPhotos).toEqual(new Set(allExpectedPhotos));
+  });
+}
 
 test('식단 이력 페이지 오류 재시도와 중복 커서·항목을 처리하고 매장 변경 시 초기화한다', async ({ page }) => {
   cursorRequests = 0;
@@ -113,10 +150,12 @@ for (const width of [375, 1280]) {
     await page.goto(`/hanbis/${hanbi.id}`);
     await page.getByRole('button', { name: '이전 식단 더 보기' }).click();
     await expect(page.locator('article')).toHaveCount(22);
+    await expect(page.locator('article img')).toHaveCount(2);
     await expect(page.getByText('모아둔 식단을 모두 확인했어요.')).toBeVisible();
     await page.goto(`/hanbis/${hanbi.id}/menus/${menu.mealDate}`);
     await expect(page.getByRole('heading', { name: hanbi.name, exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '오늘의 음식 사진' })).toBeVisible();
+    await expect(page.locator('article img')).toHaveCount(menu.photoUrls.length);
     expect(await page.locator('meta[property="og:image"]').getAttribute('content')).toBe(ogUrl);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     expect(errors).toEqual([]);
